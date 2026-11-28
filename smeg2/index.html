@@ -3,23 +3,20 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>叶毕希是给</title>
+<title>光波弹幕小游戏</title>
 <style>
   html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000;
     -webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;}
   #stage{position:fixed;inset:0;background:#000;overflow:hidden;touch-action:none;
     display:flex;align-items:center;justify-content:center;}
 
-  /* 背景白闪层：最底层 */
   #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:0;}
 
-  /* ★ 作弊开启标志：左上角红色 dbg 文字 */
   #cheatIndicator{position:fixed;left:12px;top:12px;color:#ff2222;
     font-family:monospace;font-weight:900;font-size:22px;letter-spacing:1px;
     display:none;z-index:200;pointer-events:none;
     text-shadow:0 0 6px rgba(255,0,0,.6);}
 
-  /* UI 层：最高 z-index */
   #viewport{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
     width:100%;height:100%;padding:0;box-sizing:border-box;flex:0 0 auto;z-index:20;}
 
@@ -81,9 +78,9 @@
    游戏参数配置区
    ======================================================================== */
 const CONFIG = {
-  prefixText:  "叶毕希是",
-  correctKey:  "给",
-  optionPool:  ["给","人","狗","猪"],
+  prefixText:  "ABCD",
+  correctKey:  "E",
+  optionPool:  ["E","F","G","H"],
   startCount:  5,
   addPerHit:   5,
   resetCount:  5,
@@ -125,21 +122,23 @@ const CONFIG = {
   barrageGrowEase:  0.45,
   barrageJitter:    0.08,
   barragePerCombo:  3,
-  barrageMaxCount:  90,
+  barrageMaxCount:  25,        // ★ 单次发射弹幕上限：25 个
+  barrageSpeedPerCombo: 0.06,  // ★ 每层连击增加的速度倍率
+  barrageSpeedMaxMul:   2.6,   // ★ 速度倍率上限
 
   /* ---- 连击特效 ---- */
   flashCombo:    5,
   confettiCombo: 8,
   bigCombo:      10,
-  bigBarrageText:  "ABCDE",
+  /* ★ 大弹幕文字不再写死，直接取 prefixText + correctKey */
   bigBarrageSize:  46,
   bigBarrageSpeed: 90,
   bigBarrageInterval: 1200,
 
   /* ---- 作弊 ---- */
-  cheatTapTarget:  10,     // 需点击次数
-  cheatZoneWidth:  0.35,   // 热区宽度：从右边起占屏宽比例
-  cheatZoneHeight: 0.35    // 热区高度：从顶部起占屏高比例
+  cheatTapTarget:  10,
+  cheatZoneWidth:  0.35,
+  cheatZoneHeight: 0.35
 };
 /* ======================= 参数配置区结束 ===================== */
 
@@ -163,7 +162,6 @@ let confettiTimer = null;
 let bigTimer = null;
 let flashAnim = null;
 
-/* 作弊状态 */
 let cheatMode = false;
 let cheatTaps = 0;
 
@@ -295,7 +293,7 @@ function onSingleClick(){
   phase = "waiting";
   const p = centerOf(singleBtn);
   emitWave(p.x, p.y, 0);
-  spawnBarrage(x, p.x, p.y);
+  spawnBarrage(x, p.x, p.y, 0);       // 连击 0：基础速度
   setTimeout(()=>{ showOptions(); }, CONFIG.btnSwitchDelay);
 }
 
@@ -383,11 +381,12 @@ function armComboTimeout(){
 function triggerComboEffects(px, py){
   emitWave(px, py, combo);
 
+  // ★ 弹幕数量：不超过 25 个，且随连击增长
   const count = Math.min(
     CONFIG.barrageMaxCount,
     Math.round(x + combo * CONFIG.barragePerCombo)
   );
-  spawnBarrage(count, px, py);
+  spawnBarrage(count, px, py, combo);     // ★ 传入 combo 决定速度倍率
 
   if(combo > CONFIG.flashCombo) flashWhite();
   if(combo > CONFIG.confettiCombo) startConfetti();
@@ -441,7 +440,8 @@ function stopBigBarrage(){
 function spawnBigBarrage(){
   const el = document.createElement('div');
   el.className = 'bigbm';
-  el.textContent = CONFIG.bigBarrageText;
+  // ★ 内容 = prefixText + correctKey（如 "1234" + "5" = "12345"）
+  el.textContent = CONFIG.prefixText + CONFIG.correctKey;
   el.style.fontSize = CONFIG.bigBarrageSize + 'px';
   el.style.color = `hsl(${Math.floor(rand(0,360))},90%,64%)`;
   el.style.top = rand(6, 86).toFixed(1) + 'vh';
@@ -534,8 +534,17 @@ function growCurve(t){
   return s*(1 - e*0.45) + p*(e*0.45);
 }
 
-function spawnBarrage(count, cx, cy){
+/* ★ combo 参与速度计算：连击越高，喷射速度越快 */
+function spawnBarrage(count, cx, cy, comboLevel){
   if(count <= 0) return;
+
+  // 速度倍率：1 + combo × 增量，上限封顶
+  const lvl = Math.max(0, comboLevel || 0);
+  const speedMul = Math.min(
+    CONFIG.barrageSpeedMaxMul,
+    1 + lvl * CONFIG.barrageSpeedPerCombo
+  );
+
   const layer = barrage.getBoundingClientRect();
   const ox = layer.left, oy = layer.top;
   const angles = radialAngles(count, CONFIG.barrageSpread);
@@ -551,7 +560,7 @@ function spawnBarrage(count, cx, cy){
     el.style.color = `hsl(${Math.floor(rand(0,360))},90%,62%)`;
 
     const ang = angles[i];
-    const speed = rand(CONFIG.barrageMinSpeed, CONFIG.barrageMaxSpeed);
+    const speed = rand(CONFIG.barrageMinSpeed, CONFIG.barrageMaxSpeed) * speedMul;
     const vx = Math.cos(ang) * speed;
     let   vy = Math.sin(ang) * speed;
 
@@ -610,7 +619,7 @@ function spawnBarrage(count, cx, cy){
   }
 }
 
-/* ---------------- 作弊模式：右上角「一定范围」点击 10 次 ---------------- */
+/* ---------------- 作弊模式 ---------------- */
 function isInCheatZone(clientX, clientY){
   const vw = window.innerWidth;
   const vh = window.innerHeight;
@@ -620,15 +629,14 @@ function isInCheatZone(clientX, clientY){
 
 document.addEventListener('click', (e)=>{
   if(cheatMode) return;
-  if(phase !== "idle") return;               // 点过按钮后立即失效
+  if(phase !== "idle") return;
   if(!isInCheatZone(e.clientX, e.clientY)) return;
 
   cheatTaps++;
   if(cheatTaps >= CONFIG.cheatTapTarget){
     cheatMode = true;
-    cheatInd.style.display = "block";        // ★ 左上角出现红色 dbg
+    cheatInd.style.display = "block";
 
-    // 轻微绿色闪一下作为反馈
     if(flashAnim) flashAnim.cancel();
     flashEl.style.background = '#7CFC00';
     flashAnim = flashEl.animate(
