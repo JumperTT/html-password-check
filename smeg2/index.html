@@ -49,9 +49,20 @@
     100%{ transform:translate3d(var(--dx,0px),105vh,0) rotate(720deg); }
   }
 
-  .bigbm{position:fixed;left:100vw;white-space:nowrap;pointer-events:none;z-index:1;
+  .bigbm{position:fixed;left:100vw;white-space:nowrap;pointer-events:none;z-index:5;
     font-family:"Arial Black",Arial,sans-serif;font-weight:900;line-height:1;
-    will-change:transform;}
+    will-change:transform,color;
+    animation:bigBlink 0.16s linear infinite;}
+  @keyframes bigBlink{
+    0%, 49.99% { color:#fff; }
+    50%, 100%   { color:#000; }
+  }
+
+  /* ★ 覆盖全屏大弹幕：放到最顶层（z-index 9999） */
+  .mega{position:fixed;left:50%;white-space:nowrap;pointer-events:none;z-index:9999;
+    font-family:"Arial Black",Arial,sans-serif;font-weight:900;line-height:1;
+    transform:translate(-50%,-50%);
+    will-change:transform,opacity;}
 
   .wave{position:absolute;border-radius:50%;pointer-events:none;opacity:0;z-index:2;
     transform:translate(-50%,-50%) scale(0);will-change:transform,opacity;}
@@ -122,18 +133,22 @@ const CONFIG = {
   barrageGrowEase:  0.45,
   barrageJitter:    0.08,
   barragePerCombo:  3,
-  barrageMaxCount:  25,        // ★ 单次发射弹幕上限：25 个
-  barrageSpeedPerCombo: 0.06,  // ★ 每层连击增加的速度倍率
-  barrageSpeedMaxMul:   2.6,   // ★ 速度倍率上限
+  barrageMaxCount:  25,
+  barrageSpeedPerCombo: 0.06,
+  barrageSpeedMaxMul:   2.6,
 
   /* ---- 连击特效 ---- */
-  flashCombo:    5,
-  confettiCombo: 8,
-  bigCombo:      10,
-  /* ★ 大弹幕文字不再写死，直接取 prefixText + correctKey */
+  flashCombo:      5,
+  confettiCombo:   8,
+  bigCombo:        12,
+  bgColorCombo:    15,
+  megaCombo:       15,       // ★ 覆盖全屏大弹幕：>15
+  megaMultiCombo:  20,       // ★ >20 时改为 5 行依次弹出
   bigBarrageSize:  46,
   bigBarrageSpeed: 90,
   bigBarrageInterval: 1200,
+  megaDuration:    500,      // 每个大弹幕 0.5s 渐入渐出
+  megaMultiGap:    100,      // ★ 5 行依次弹出的间隔(ms)
 
   /* ---- 作弊 ---- */
   cheatTapTarget:  10,
@@ -293,7 +308,7 @@ function onSingleClick(){
   phase = "waiting";
   const p = centerOf(singleBtn);
   emitWave(p.x, p.y, 0);
-  spawnBarrage(x, p.x, p.y, 0);       // 连击 0：基础速度
+  spawnBarrage(x, p.x, p.y, 0);
   setTimeout(()=>{ showOptions(); }, CONFIG.btnSwitchDelay);
 }
 
@@ -361,6 +376,7 @@ function onOptionClick(label, btnEl, crossEl){
     clearTimeout(comboTimer); comboTimer = null;
     stopConfetti();
     stopBigBarrage();
+    resetBackground();
 
     crossEl.style.display = "block";
     btnEl.style.borderColor = "#e11";
@@ -375,22 +391,82 @@ function armComboTimeout(){
     comboTimer = null;
     stopConfetti();
     stopBigBarrage();
+    resetBackground();
   }, CONFIG.comboWindow + 60);
 }
 
 function triggerComboEffects(px, py){
   emitWave(px, py, combo);
 
-  // ★ 弹幕数量：不超过 25 个，且随连击增长
   const count = Math.min(
     CONFIG.barrageMaxCount,
     Math.round(x + combo * CONFIG.barragePerCombo)
   );
-  spawnBarrage(count, px, py, combo);     // ★ 传入 combo 决定速度倍率
+  spawnBarrage(count, px, py, combo);
 
   if(combo > CONFIG.flashCombo) flashWhite();
   if(combo > CONFIG.confettiCombo) startConfetti();
   if(combo > CONFIG.bigCombo) startBigBarrage();
+
+  if(combo > CONFIG.bgColorCombo) randomBgColor();
+  if(combo > CONFIG.megaCombo) showMegaText();
+}
+
+/* ---------------- 背景变色 ---------------- */
+function randomBgColor(){
+  const h = Math.floor(Math.random() * 360);
+  stage.style.background = `hsl(${h}, 70%, 26%)`;
+}
+function resetBackground(){
+  stage.style.background = '#000';
+}
+
+/* ---------------- 覆盖全屏大弹幕 ---------------- */
+/* ★ 连击 >20：从上到下 5 行，间隔 0.1s 依次弹出；
+     连击 16~20：单个居中弹出。 */
+function showMegaText(){
+  if(combo > CONFIG.megaMultiCombo){
+    const positions = [10, 30, 50, 70, 90];   // 垂直中心点百分比
+    positions.forEach((topPct, i)=>{
+      setTimeout(()=>{
+        // 若这 0.5s 内连击已跌回 ≤20，后面的就不再补弹了
+        if(combo > CONFIG.megaMultiCombo) showMegaAt(topPct, true);
+      }, i * CONFIG.megaMultiGap);
+    });
+  }else{
+    showMegaAt(50, false);
+  }
+}
+
+function showMegaAt(topPercent, multi){
+  const el = document.createElement('div');
+  el.className = 'mega';
+  const text = CONFIG.prefixText + CONFIG.correctKey;
+  el.textContent = text;
+
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const len = Math.max(1, text.length);
+
+  // 字号：同时受宽度和高度约束
+  const byWidth = (vw * 0.94) / (len * 0.72);       // 94vw 宽度内
+  const byHeight = multi ? vh * 0.14 : vh * 0.42;   // 5 行时更小，单行时更大
+  const fsPx = Math.min(byWidth, byHeight);
+
+  el.style.fontSize = fsPx.toFixed(1) + 'px';
+  el.style.top = topPercent + '%';
+  el.style.color = `hsl(${Math.floor(Math.random()*360)}, 95%, 60%)`;
+
+  stage.appendChild(el);
+
+  const anim = el.animate([
+    { opacity: 0, transform: 'translate(-50%,-50%) scale(0.80)' },
+    { opacity: 1, transform: 'translate(-50%,-50%) scale(1)',    offset: 0.40 },
+    { opacity: 1, transform: 'translate(-50%,-50%) scale(1)',    offset: 0.65 },
+    { opacity: 0, transform: 'translate(-50%,-50%) scale(1.08)' }
+  ], { duration: CONFIG.megaDuration, easing: 'ease-in-out', fill: 'forwards' });
+
+  anim.onfinish = () => el.remove();
 }
 
 /* ---------------- 白闪 ---------------- */
@@ -440,10 +516,8 @@ function stopBigBarrage(){
 function spawnBigBarrage(){
   const el = document.createElement('div');
   el.className = 'bigbm';
-  // ★ 内容 = prefixText + correctKey（如 "1234" + "5" = "12345"）
   el.textContent = CONFIG.prefixText + CONFIG.correctKey;
   el.style.fontSize = CONFIG.bigBarrageSize + 'px';
-  el.style.color = `hsl(${Math.floor(rand(0,360))},90%,64%)`;
   el.style.top = rand(6, 86).toFixed(1) + 'vh';
   stage.appendChild(el);
 
@@ -534,11 +608,9 @@ function growCurve(t){
   return s*(1 - e*0.45) + p*(e*0.45);
 }
 
-/* ★ combo 参与速度计算：连击越高，喷射速度越快 */
 function spawnBarrage(count, cx, cy, comboLevel){
   if(count <= 0) return;
 
-  // 速度倍率：1 + combo × 增量，上限封顶
   const lvl = Math.max(0, comboLevel || 0);
   const speedMul = Math.min(
     CONFIG.barrageSpeedMaxMul,
