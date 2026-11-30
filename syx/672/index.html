@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>67</title>
+<style>
+  html,body{margin:0;padding:0;height:100%;background:#03010a;overflow:hidden;}
+  canvas{display:block;width:100vw;height:100vh;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+(() => {
+  'use strict';
+
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d', { alpha: false });
+
+  let W = 0, H = 0, DPR = 1, vignette = null;
+
+  const TAU = Math.PI * 2;
+  const CH = ['6', '7'];
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const pick = a => a[(Math.random() * a.length) | 0];
+
+  /* ---------------- 尺寸 ---------------- */
+  function buildVignette() {
+    vignette = ctx.createRadialGradient(
+      W / 2, H / 2, Math.min(W, H) * 0.12,
+      W / 2, H / 2, Math.max(W, H) * 0.72
+    );
+    vignette.addColorStop(0, 'rgba(0,0,0,0)');
+    vignette.addColorStop(0.55, 'rgba(0,0,0,0.35)');
+    vignette.addColorStop(1, 'rgba(0,0,0,0.94)');
+  }
+
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.floor(W * DPR);
+    canvas.height = Math.floor(H * DPR);
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    buildVignette();
+    initTunnel();
+  }
+
+  /* ---------------- 3D 数字隧道 ---------------- */
+  const FOCAL = 900, Z_NEAR = 45, Z_FAR = 2600;
+  let tunnel = [];
+
+  class Digit3D {
+    constructor() { this.reset(true); }
+    reset(init) {
+      const a = Math.random() * TAU;
+      const r = rand(120, 1600);
+      this.wx = Math.cos(a) * r;
+      this.wy = Math.sin(a) * r;
+      this.z = init ? rand(Z_NEAR, Z_FAR) : Z_FAR;
+      this.ch = pick(CH);
+      this.hue = Math.random() * 360;
+      this.rot = Math.random() * TAU;
+      this.spin = rand(-1.2, 1.2);
+      this.size = rand(26, 75);
+      this.spd = rand(650, 1400);
+    }
+    update(dt) {
+      this.z -= this.spd * dt;
+      this.rot += this.spin * dt;
+      if (this.z <= Z_NEAR) this.reset(false);
+    }
+    draw(t) {
+      const p = FOCAL / this.z;
+      let size = this.size * p;
+      if (size < 1.2) return;
+      if (size > 1200) size = 1200;
+
+      const sx = W * 0.5 + this.wx * p;
+      const sy = H * 0.5 + this.wy * p;
+      const m = size * 1.5;
+      if (sx < -m || sx > W + m || sy < -m || sy > H + m) return;
+
+      const fade = Math.min(1, (this.z - Z_NEAR) / 260);
+      const hue = (this.hue + t * 60) % 360;
+
+      ctx.save();
+      ctx.globalAlpha = fade * 0.85;
+      ctx.translate(sx, sy);
+      ctx.rotate(this.rot);
+      ctx.fillStyle = 'hsl(' + hue + ',100%,60%)';
+      ctx.font = '900 ' + size + 'px "Arial Black",Impact,"Helvetica Neue",sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(this.ch, 0, 0);
+      ctx.restore();
+    }
+  }
+
+  function initTunnel() {
+    tunnel = [];
+    const n = Math.max(110, Math.min(260, Math.floor(W * H / 8000)));
+    for (let i = 0; i < n; i++) tunnel.push(new Digit3D());
+  }
+
+  /* ---------------- 爆发粒子 ---------------- */
+  const bursts = [];
+
+  function spawnBurst(count, power, cx, cy) {
+    cx = cx === undefined ? W * 0.5 : cx;
+    cy = cy === undefined ? H * 0.5 : cy;
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * TAU;
+      const sp = rand(60, 950) * power;
+      bursts.push({
+        x: cx + Math.cos(a) * rand(0, 60),
+        y: cy + Math.sin(a) * rand(0, 60),
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        life: 0,
+        max: rand(0.7, 1.9),
+        ch: pick(CH),
+        hue: Math.random() * 360,
+        size: rand(18, 80),
+        rot: Math.random() * TAU,
+        vr: rand(-6, 6),
+        drag: rand(0.93, 0.985)
+      });
+    }
+  }
+
+  function updateBursts(dt) {
+    for (let i = bursts.length - 1; i >= 0; i--) {
+      const b = bursts[i];
+      b.life += dt;
+      if (b.life >= b.max) { bursts.splice(i, 1); continue; }
+      const damp = Math.pow(b.drag, dt * 60);
+      b.vx *= damp;
+      b.vy *= damp;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.rot += b.vr * dt;
+    }
+  }
+
+  function drawBursts(t) {
+    for (let i = 0; i < bursts.length; i++) {
+      const b = bursts[i];
+      const k = b.life / b.max;
+      const alpha = (1 - k) * (1 - k);
+      const sc = 1 + k * 1.2;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.rot);
+      ctx.scale(sc, sc);
+      ctx.fillStyle = 'hsl(' + ((b.hue + t * 120) % 360) + ',100%,65%)';
+      ctx.font = '900 ' + b.size + 'px "Arial Black",Impact,sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(b.ch, 0, 0);
+      ctx.restore();
+    }
+  }
+
+  /* ---------------- 环形数字阵列 ---------------- */
+  function drawRings(t) {
+    const R = Math.min(W, H);
+    const rings = [
+      { rad: R * 0.30, n: 18, spd: 0.55, size: R * 0.050, alpha: 0.30 },
+      { rad: R * 0.42, n: 26, spd: -0.36, size: R * 0.035, alpha: 0.22 },
+      { rad: R * 0.54, n: 34, spd: 0.24, size: R * 0.024, alpha: 0.15 }
+    ];
+
+    for (let ri = 0; ri < rings.length; ri++) {
+      const ring = rings[ri];
+      const pulse = 1 + Math.sin(t * 2 + ri * 1.7) * 0.06;
+      const rad = ring.rad * pulse;
+      const base = t * ring.spd + ri * 0.9;
+
+      for (let i = 0; i < ring.n; i++) {
+        const a = base + (i / ring.n) * TAU;
+        const x = W * 0.5 + Math.cos(a) * rad;
+        const y = H * 0.5 + Math.sin(a) * rad;
+        const hue = (a * 57.2958 + t * 70) % 360;
+
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(a + Math.PI / 2);
+        ctx.globalAlpha = ring.alpha * (0.6 + 0.4 * Math.sin(t * 3 + i));
+        ctx.fillStyle = 'hsl(' + hue + ',100%,62%)';
+        ctx.font = '900 ' + ring.size + 'px "Arial Black",Impact,sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(CH[i % 2], 0, 0);
+        ctx.restore();
+      }
+    }
+  }
+
+  /* ---------------- 冲击波 ---------------- */
+  const shocks = [];
+
+  function spawnShock(power) {
+    shocks.push({
+      life: 0,
+      max: rand(0.9, 1.3),
+      hue: Math.random() * 360,
+      w: 22 * power,
+      r: 0
+    });
+  }
+
+  function updateShocks(dt) {
+    for (let i = shocks.length - 1; i >= 0; i--) {
+      const s = shocks[i];
+      s.life += dt;
+      if (s.life >= s.max) { shocks.splice(i, 1); continue; }
+      const k = s.life / s.max;
+      s.r = Math.max(W, H) * 0.78 * Math.pow(k, 0.55);
+    }
+  }
+
+  function drawShocks(t) {
+    for (let i = 0; i < shocks.length; i++) {
+      const s = shocks[i];
+      const k = s.life / s.max;
+      ctx.save();
+      ctx.globalAlpha = (1 - k) * 0.7;
+      ctx.lineWidth = s.w * (1 - k) + 1;
+      ctx.strokeStyle = 'hsl(' + ((s.hue + t * 90) % 360) + ',100%,62%)';
+      ctx.beginPath();
+      ctx.arc(W * 0.5, H * 0.5, s.r, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  /* ---------------- 主体 67 ---------------- */
+  function drawTitle(t) {
+    const cx = W * 0.5;
+    const cy = H * 0.5;
+    const fs = Math.min(W * 0.44, H * 0.62);
+
+    const beat = 1 + Math.sin(t * 5.2) * 0.028 + Math.sin(t * 11) * 0.012;
+    const jx = Math.sin(t * 23) * 2 + Math.sin(t * 7.3) * 3;
+    const jy = Math.cos(t * 19) * 2;
+
+    ctx.save();
+    ctx.translate(cx + jx, cy + jy);
+    ctx.rotate(Math.sin(t * 0.8) * 0.025);
+    ctx.scale(beat, beat);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 ' + fs + 'px "Arial Black",Impact,"Helvetica Neue",sans-serif';
+
+    // 色差分离
+    const sep = 6 + Math.sin(t * 7) * 6 + Math.sin(t * 17) * 3;
+    ctx.globalCompositeOperation = 'lighter';
+
+    ctx.globalAlpha = 0.75;
+    ctx.fillStyle = 'hsl(' + ((t * 110) % 360) + ',100%,55%)';
+    ctx.fillText('67', -sep, 0);
+
+    ctx.fillStyle = 'hsl(' + ((t * 110 + 180) % 360) + ',100%,55%)';
+    ctx.fillText('67', sep, 0);
+
+    ctx.globalAlpha = 0.42;
+    ctx.fillStyle = 'hsl(' + ((t * 110 + 90) % 360) + ',100%,60%)';
+    ctx.fillText('67', 0, -sep * 0.7);
+
+    ctx.fillStyle = 'hsl(' + ((t * 110 + 270) % 360) + ',100%,60%)';
+    ctx.fillText('67', 0, sep * 0.7);
+
+    // 实体核心
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+
+    const g = ctx.createLinearGradient(-fs * 0.8, -fs * 0.5, fs * 0.8, fs * 0.5);
+    g.addColorStop(0, 'hsl(' + ((t * 70) % 360) + ',100%,72%)');
+    g.addColorStop(0.5, '#ffffff');
+    g.addColorStop(1, 'hsl(' + ((t * 70 + 120) % 360) + ',100%,72%)');
+    ctx.fillStyle = g;
+    ctx.fillText('67', 0, 0);
+
+    ctx.lineWidth = Math.max(2, fs * 0.012);
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.strokeText('67', 0, 0);
+
+    ctx.restore();
+  }
+
+  /* ---------------- 主循环 ---------------- */
+  let last = performance.now();
+  let t = 0;
+  let nextBurst = 0.8;
+  let nextShock = 0.4;
+
+  function loop(now) {
+    let dt = (now - last) / 1000;
+    last = now;
+    if (dt > 0.06) dt = 0.06;
+    t += dt;
+
+    // 拖尾清屏（带色相流动）
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = 'hsla(' + ((t * 30) % 360) + ',75%,3.5%,0.42)';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.globalCompositeOperation = 'lighter';
+
+    // 3D 隧道
+    for (let i = 0; i < tunnel.length; i++) {
+      tunnel[i].update(dt);
+      tunnel[i].draw(t);
+    }
+
+    // 环形阵列
+    drawRings(t);
+
+    // 爆发粒子
+    updateBursts(dt);
+    drawBursts(t);
+
+    // 冲击波
+    updateShocks(dt);
+    drawShocks(t);
+
+    // 主视觉
+    drawTitle(t);
+
+    // 暗角
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = vignette;
+    ctx.fillRect(0, 0, W, H);
+
+    // 节奏触发
+    nextBurst -= dt;
+    if (nextBurst <= 0) {
+      spawnBurst(26, 1.0);
+      nextBurst = 1.3 + Math.random() * 1.2;
+    }
+
+    nextShock -= dt;
+    if (nextShock <= 0) {
+      spawnShock(1);
+      if (Math.random() < 0.35) spawnShock(0.6);
+      nextShock = 2.4 + Math.random() * 1.6;
+    }
+
+    requestAnimationFrame(loop);
+  }
+
+  /* ---------------- 启动 ---------------- */
+  window.addEventListener('resize', resize);
+  window.addEventListener('pointerdown', e => {
+    spawnBurst(34, 1.4, e.clientX, e.clientY);
+    spawnShock(1.2);
+  });
+
+  resize();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
