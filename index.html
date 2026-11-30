@@ -1,366 +1,126 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>密码验证</title>
+    <title>Jtt</title>
     <style>
         * {
             margin: 0;
             padding: 0;
             box-sizing: border-box;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
         }
         body {
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            min-height: 100vh;
-            background: linear-gradient(135deg, #1a2a6c, #b21f1f, #fdbb2d);
-            padding: 20px;
+            background: #000;
+            overflow: hidden;
+            font-family: 'Courier New', Courier, monospace;
         }
-        .container {
-            background-color: rgba(255, 255, 255, 0.95);
-            border-radius: 20px;
-            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.3);
-            padding: 40px;
-            width: 100%;
-            max-width: 450px;
-            transition: all 0.3s ease;
-        }
-        .container:hover {
-            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
-        }
-        .header {
-            text-align: center;
-            margin-bottom: 30px;
-        }
-        .header h1 {
-            color: #333;
-            font-weight: 600;
-            margin-bottom: 10px;
-            font-size: 28px;
-        }
-        .header p {
-            color: #666;
-            font-size: 16px;
-        }
-        .header .domain {
-            color: #1a2a6c;
-            font-weight: 600;
-        }
-        .input-group {
-            margin-bottom: 25px;
-        }
-        .input-label {
+        canvas {
             display: block;
-            margin-bottom: 8px;
-            font-weight: 500;
-            color: #444;
-            font-size: 16px;
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: 0;
         }
-        .password-input {
-            width: 100%;
-            padding: 15px 20px;
-            border: 2px solid #ddd;
-            border-radius: 12px;
-            font-size: 16px;
-            transition: all 0.3s;
-            outline: none;
-        }
-        .password-input:focus {
-            border-color: #1a2a6c;
-            box-shadow: 0 0 0 3px rgba(26, 42, 108, 0.1);
-        }
-        .button-container {
-            display: flex;
-            justify-content: center;
-            margin-top: 30px;
-        }
-        .submit-btn {
-            background: linear-gradient(135deg, #1a2a6c, #3a4a9c);
-            color: white;
-            border: none;
-            padding: 16px 40px;
-            font-size: 18px;
-            font-weight: 600;
-            border-radius: 12px;
-            cursor: pointer;
-            transition: all 0.3s;
-            box-shadow: 0 5px 15px rgba(26, 42, 108, 0.2);
-        }
-        .submit-btn:hover {
-            background: linear-gradient(135deg, #0a1a5c, #2a3a8c);
-            transform: translateY(-3px);
-            box-shadow: 0 8px 20px rgba(26, 42, 108, 0.3);
-        }
-        .submit-btn:active {
-            transform: translateY(0);
-        }
-        .submit-btn:disabled {
-            background: #aaa;
-            cursor: not-allowed;
-            transform: none;
-            box-shadow: none;
-        }
-        .result-message {
-            margin-top: 25px;
-            padding: 15px;
-            border-radius: 10px;
+        .center-text {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -60%);
+            z-index: 10;
+            color: #0f0;
             text-align: center;
-            font-weight: 500;
-            display: none;
+            pointer-events: none;
+            user-select: none;
         }
-        .success {
-            background-color: rgba(76, 175, 80, 0.1);
-            color: #2e7d32;
-            border: 1px solid #4caf50;
+        .center-text h1 {
+            font-size: clamp(2rem, 8vw, 5rem);
+            font-weight: normal;
+            letter-spacing: 4px;
+            text-shadow: 0 0 10px #0f0, 0 0 20px #0f0, 0 0 40px #0f0;
+            animation: flicker 3s infinite alternate;
         }
-        .error {
-            background-color: rgba(244, 67, 54, 0.1);
-            color: #d32f2f;
-            border: 1px solid #f44336;
+        .center-text p {
+            font-size: clamp(0.8rem, 3vw, 1.5rem);
+            color: #0a0;
+            margin-top: 1rem;
+            opacity: 0.7;
+            letter-spacing: 2px;
+            animation: blink 1.5s step-end infinite;
         }
-        .loading {
-            display: inline-block;
-            width: 20px;
-            height: 20px;
-            border: 3px solid rgba(255, 255, 255, 0.3);
-            border-radius: 50%;
-            border-top-color: white;
-            animation: spin 1s ease-in-out infinite;
-            margin-right: 10px;
-            vertical-align: middle;
+        @keyframes flicker {
+            0% { opacity: 0.95; text-shadow: 0 0 5px #0f0, 0 0 15px #0f0; }
+            100% { opacity: 1; text-shadow: 0 0 15px #0f0, 0 0 35px #0f0, 0 0 55px #0f0; }
         }
-        @keyframes spin {
-            to { transform: rotate(360deg); }
-        }
-        .hint {
-            margin-top: 20px;
-            font-size: 14px;
-            color: #777;
-            text-align: center;
-            line-height: 1.5;
-        }
-        .footer {
-            margin-top: 30px;
-            text-align: center;
-            color: #888;
-            font-size: 14px;
-            border-top: 1px solid #eee;
-            padding-top: 20px;
-        }
-        @media (max-width: 500px) {
-            .container { padding: 25px; }
-            .header h1 { font-size: 24px; }
-            .submit-btn { padding: 14px 30px; font-size: 16px; }
+        @keyframes blink {
+            0%, 80% { opacity: 0.7; }
+            81%, 100% { opacity: 0.2; }
         }
     </style>
 </head>
 <body>
-    <div class="container">
-        <div class="header">
-            <h1>密码验证</h1>
-            <p>请输入密码访问此网站</p>
-        </div>
-        <div class="input-group">
-            <label for="passwordInput" class="input-label">输入密码</label>
-            <input 
-                type="text" 
-                id="passwordInput" 
-                class="password-input" 
-                placeholder="请输入密码"
-                autocomplete="off"
-            >
-        </div>
-        <div class="button-container">
-            <button id="submitBtn" class="submit-btn">确定</button>
-        </div>
-        <div id="resultMessage" class="result-message"></div>
-        <div class="hint">
-            <p>汪子涵，你要是破解了我吃一斤</p>
-            <p>破解不了就受着</p>
-        </div>
-        <div class="footer">
-            <p>破解不了？受着呗。</p>
-        </div>
+    <canvas id="matrixCanvas"></canvas>
+    <div class="center-text">
+        <h1>&gt; JumperTT's Test Pages</h1>
+        <p>server online_</p>
     </div>
-    
     <script>
-        // 网站域名
-        const DOMAIN = "abc.woen.pics";
-        // 当前页面的标识，用于检测返回的是否是自己页面
-        const CURRENT_PAGE_IDENTIFIER = "汪子涵，你要是破解了我吃一斤";
-        
-        // 获取DOM元素
-        const passwordInput = document.getElementById('passwordInput');
-        const submitBtn = document.getElementById('submitBtn');
-        const resultMessage = document.getElementById('resultMessage');
-        
-        // 处理提交按钮点击
-        submitBtn.addEventListener('click', checkPassword);
-        
-        // 处理回车键
-        passwordInput.addEventListener('keypress', function(event) {
-            if (event.key === 'Enter') {
-                checkPassword();
+        const canvas = document.getElementById('matrixCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let width, height, columns, fontSize = 16;
+        const drops = [];
+
+        // 仅使用 ASCII 可打印字符（字母、数字、常见符号）
+        const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*()_+-=[]{}|;':\",./<>?~`";
+
+        function init() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+            columns = Math.floor(width / fontSize);
+            for (let i = 0; i < columns; i++) {
+                drops[i] = Math.floor(Math.random() * -height / fontSize);
             }
-        });
-        const password="88hao";
-        // 主函数：检查密码/文件名
-        async function checkPassword() {
-            // 获取输入值并清理
-            const fileName = passwordInput.value.trim();
-            
-            // 验证输入
-            if (!fileName) {
-                showMessage("请输入密码", false);
-                passwordInput.focus();
-                return;
-            }
-            
-            // 禁用提交按钮并显示加载状态
-            submitBtn.disabled = true;
-            submitBtn.innerHTML = '<span class="loading"></span>检查中...';
-            
-            // 显示检查中的状态
-            showMessage(`正在检查密码...`, true, "info");
-            
-            try {
-                // 等待一小段时间，让用户看到检查中的状态
-                await new Promise(resolve => setTimeout(resolve, 100));
-                
-                // 构建URL
-                const targetUrl = `https://${DOMAIN}/${fileName}.html`;
-                
-                // 尝试检查文件是否存在
-                const fileExists = await checkFileExists(targetUrl);
-                
-                if (fileExists) {
-                    // 文件存在，跳转到该页面
-                    showMessage(`验证成功！正在跳转...`, true, "success");
-                    
-                    // 等待一会儿让用户看到成功消息
-                    setTimeout(() => {
-                        window.location.href = targetUrl;
-                    }, 1500);
+        }
+
+        function draw() {
+            // 半透明黑色覆盖，产生拖尾渐隐效果
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
+            ctx.fillRect(0, 0, width, height);
+
+            ctx.fillStyle = '#0f0';
+            ctx.font = fontSize + 'px "Courier New", monospace';
+
+            for (let i = 0; i < drops.length; i++) {
+                const char = chars[Math.floor(Math.random() * chars.length)];
+                const x = i * fontSize;
+                const y = drops[i] * fontSize;
+
+                // 偶尔变亮白色
+                if (Math.random() > 0.98) {
+                    ctx.fillStyle = '#afa';
                 } else {
-                    // 文件不存在，显示错误
-                    showMessage(`密码错误，请重试（不知道就算了）`, false);
-                    
-                    // 重新启用提交按钮
-                    submitBtn.disabled = false;
-                    submitBtn.innerHTML = '确定';
-                    
-                    // 清空输入框并聚焦
-                    passwordInput.value = '';
-                    passwordInput.focus();
+                    ctx.fillStyle = '#0f0';
                 }
-            } catch (error) {
-                // 发生错误
-                showMessage(`检查密码时发生错误：${error.message}`, false);
-                
-                // 重新启用提交按钮
-                submitBtn.disabled = false;
-                submitBtn.innerHTML = '确定';
-            }
-        }
-        
-        // 检查文件是否存在
-        async function checkFileExists(url) {
-            try {
-                // 使用GET请求获取页面内容
-                const response = await fetch(url, { 
-                    method: 'GET',
-                    cache: 'no-cache'
-                });
-                
-                // 检查响应状态
-                if (response.ok) {
-                    // 获取响应文本
-                    const responseText = await response.text();
-                    
-                    // 检查返回的内容是否包含当前页面的标识
-                    // 如果包含，说明返回的是当前页面（index.html），而不是目标页面
-                    if (responseText.includes(CURRENT_PAGE_IDENTIFIER)) {
-                        // 如果包含当前页面标识，说明返回的是index.html，不是目标文件
-                        return false;
-                    } else {
-                        // 不包含当前页面标识，说明是其他页面
-                        return true;
-                    }
-                } else {
-                    // 如果响应状态不是200-299，说明文件不存在
-                    return false;
+                ctx.fillText(char, x, y);
+
+                // 重置到顶部
+                if (y > height && Math.random() > 0.975) {
+                    drops[i] = 0;
                 }
-            } catch (error) {
-                // 如果请求失败，可能是网络问题或CORS限制
-                console.error("检查文件时出错:", error);
-                
-                // 尝试另一种方法：检查响应的URL是否与请求的URL相同
-                try {
-                    // 尝试通过创建链接来检查
-                    const response = await fetch(url, { 
-                        method: 'HEAD',
-                        mode: 'no-cors',
-                        cache: 'no-cache'
-                    });
-                    
-                    // 对于no-cors模式，我们无法读取响应状态
-                    // 但我们可以检查响应类型
-                    if (response.type === 'opaque') {
-                        // 不透明响应，无法判断
-                        // 这里我们可以尝试再次用GET请求，但设置不同的模式
-                        try {
-                            const getResponse = await fetch(url, { 
-                                method: 'GET',
-                                mode: 'no-cors',
-                                cache: 'no-cache'
-                            });
-                            
-                            // 仍然无法判断，返回false表示密码错误
-                            return false;
-                        } catch (secondError) {
-                            return false;
-                        }
-                    }
-                    return false;
-                } catch (headError) {
-                    return false;
-                }
+                drops[i]++;
             }
+            requestAnimationFrame(draw);
         }
-        
-        // 显示消息
-        function showMessage(message, isSuccess, type = "error") {
-            resultMessage.textContent = message;
-            resultMessage.className = "result-message";
-            
-            if (type === "success") {
-                resultMessage.classList.add("success");
-            } else if (type === "info") {
-                // 信息状态（检查中）
-                resultMessage.style.backgroundColor = "rgba(33, 150, 243, 0.1)";
-                resultMessage.style.color = "#0d47a1";
-                resultMessage.style.border = "1px solid #2196f3";
-            } else {
-                resultMessage.classList.add("error");
-            }
-            
-            resultMessage.style.display = "block";
-            
-            // 如果不是检查中的状态，5秒后自动隐藏消息
-            if (type !== "info") {
-                setTimeout(() => {
-                    resultMessage.style.display = "none";
-                }, 5000);
-            }
-        }
-        
-        // 页面加载完成后聚焦到输入框
-        window.addEventListener('DOMContentLoaded', () => {
-            passwordInput.focus();
+
+        window.addEventListener('resize', () => {
+            init();
         });
+
+        init();
+        draw();
     </script>
 </body>
 </html>
