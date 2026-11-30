@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>叶毕希是给</title>
+<style>
+  html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000;
+    -webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;}
+  #stage{position:fixed;inset:0;background:#000;overflow:hidden;touch-action:none;
+    display:flex;align-items:center;justify-content:center;}
+
+  #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:0;}
+
+  #cheatIndicator{position:fixed;left:12px;top:12px;color:#ff2222;
+    font-family:monospace;font-weight:900;font-size:22px;letter-spacing:1px;
+    display:none;z-index:200;pointer-events:none;
+    text-shadow:0 0 6px rgba(255,0,0,.6);}
+
+  #viewport{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    width:100%;height:100%;padding:0;box-sizing:border-box;flex:0 0 auto;z-index:20;}
+
+  #line{position:relative;left:auto;top:auto;transform:none;margin:0;padding:0;flex:0 0 auto;
+    display:flex;align-items:center;justify-content:center;text-align:center;
+    font-family:"Arial Black",Arial,sans-serif;font-weight:900;white-space:nowrap;}
+  .ch{color:#fff;line-height:1;}
+
+  .btn{position:relative;display:inline-flex;align-items:center;justify-content:center;
+    flex:0 0 auto;
+    background:#2b2b2b;border:2px solid #888;color:#fff;line-height:1;cursor:pointer;
+    font-family:"Arial Black",Arial,sans-serif;font-weight:900;padding:0;
+    box-sizing:border-box;transition:background .1s;}
+  .optWrap{flex:0 0 auto;align-items:center;justify-content:center;}
+  .btn:active{background:#3d3d3d;}
+  #options{position:absolute;left:0;top:0;display:none;
+    grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;}
+  .optWrap{position:relative;display:flex;flex:0 0 auto;align-items:center;justify-content:center;}
+  .cross{position:absolute;inset:0;pointer-events:none;display:none;}
+  .cross::before,.cross::after{content:"";position:absolute;left:50%;top:50%;
+    width:140%;height:6px;background:#e11;transform-origin:center;}
+  .cross::before{transform:translate(-50%,-50%) rotate(45deg);}
+  .cross::after{transform:translate(-50%,-50%) rotate(-50deg);}
+
+  .confetti{position:fixed;top:0;border-radius:2px;pointer-events:none;z-index:1;
+    animation-name:confettiFall;animation-timing-function:linear;animation-fill-mode:forwards;
+    will-change:transform;}
+  @keyframes confettiFall{
+    0%{ transform:translate3d(0,-30px,0) rotate(0deg); }
+    100%{ transform:translate3d(var(--dx,0px),105vh,0) rotate(720deg); }
+  }
+
+  .bigbm{position:fixed;left:100vw;white-space:nowrap;pointer-events:none;z-index:5;
+    font-family:"Arial Black",Arial,sans-serif;font-weight:900;line-height:1;
+    will-change:transform,color;
+    animation:bigBlink 0.16s linear infinite;}
+  @keyframes bigBlink{
+    0%, 49.99% { color:#fff; }
+    50%, 100%   { color:#000; }
+  }
+
+  .mega{position:fixed;left:50%;white-space:nowrap;pointer-events:none;z-index:9999;
+    font-family:"Arial Black",Arial,sans-serif;font-weight:900;line-height:1;
+    transform:translate(-50%,-50%);
+    will-change:transform,opacity;}
+
+  .wave{position:absolute;border-radius:50%;pointer-events:none;opacity:0;z-index:2;
+    transform:translate(-50%,-50%) scale(0);will-change:transform,opacity;}
+
+  #barrage{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:3;}
+  .bm{position:absolute;font-family:"Arial Black",Arial,sans-serif;font-weight:900;
+    white-space:nowrap;will-change:transform,opacity;}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="flash"></div>
+  <div id="cheatIndicator">dbg</div>
+  <div id="barrage"></div>
+  <div id="viewport">
+    <div id="line">
+      <div id="options"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ========================================================================
+   游戏参数配置区
+   ======================================================================== */
+const CONFIG = {
+  prefixText:  "叶毕希是",
+  correctKey:  "给",
+  optionPool:  ["给","人","狗","猪"],
+
+  /* ★ alwaysTrue 开关：开启后点击任意按钮都判定为正确，
+       且后续弹幕 / 大弹幕 / 全屏弹幕的文字会跟随玩家点击的那个按钮字母。 */
+  alwaysTrue:  false,
+
+  startCount:  5,
+  addPerHit:   5,
+  resetCount:  5,
+  comboWindow: 2000,
+  btnSwitchDelay: 500,
+
+  fontSizeVW:  11,
+  fontMinPx:   22,
+  fontMaxPx:   130,
+  btnSizeEm:   1.35,
+  btnPadXEm:   0.30,
+  btnGapEm:    0.22,
+  btnBg:       "#2b2b2b",
+  btnBorder:   "#888888",
+  btnBorderPx: 2,
+  btnText:     "#ffffff",
+
+  /* ---- 光波 ---- */
+  waveColor:        "255,255,255",
+  waveDuration:     680,
+  waveBandRadius:   0.72,
+  waveBandWidth:    0.17,
+  waveBandWidthMax: 0.48,
+  waveWidthPerCombo:0.035,
+  waveEaseOut:      2.2,
+  waveFadePower:    1.3,
+
+  /* ---- 弹幕 ---- */
+  barrageLife:      2600,
+  barrageMinSize:   7.6,
+  barrageMaxSize:   25.6,
+  barrageMinSpeed:  0.55,
+  barrageMaxSpeed:  1.6,
+  barrageMaxSpin:   0.08,
+  barragePopScale:  1.8,
+  barrageStartScale:0.04,
+  barrageSpread:    0.34,
+  barrageBoostTime: 380,
+  barrageGrowTime:  1000,
+  barrageGrowEase:  0.45,
+  barrageJitter:    0.08,
+  barragePerCombo:  3,
+  barrageMaxCount:  25,
+  barrageSpeedPerCombo: 0.06,
+  barrageSpeedMaxMul:   2.6,
+
+  /* ---- 连击特效（每 5 次升一档） ---- */
+  flashCombo:      5,
+  confettiCombo:   10,
+  bigCombo:        15,
+  bgColorCombo:    20,
+  megaCombo:       25,
+  megaMultiCombo:  30,
+
+  bigBarrageSize:  46,
+  bigBarrageSpeed: 90,
+  bigBarrageInterval: 1200,
+  megaDuration:    500,
+  megaMultiGap:    100,
+};
+/* ======================= 参数配置区结束 ===================== */
+
+const stage     = document.getElementById('stage');
+const line      = document.getElementById('line');
+const options   = document.getElementById('options');
+const barrage   = document.getElementById('barrage');
+const flashEl   = document.getElementById('flash');
+const cheatInd  = document.getElementById('cheatIndicator');
+
+let x = CONFIG.startCount;
+let phase = "idle";
+let optionsShownAt = 0;
+let singleBtn = null;
+let slot = null;
+let started = false;
+
+let combo = 0;
+let comboTimer = null;
+let confettiTimer = null;
+let bigTimer = null;
+let flashAnim = null;
+
+/* ★ 当前生效的正确字符：初始取 CONFIG.correctKey；
+     alwaysTrue 开启时，每次点击会更新为被点击按钮的文字。 */
+let currentKey = CONFIG.correctKey;
+
+/* ---------------- 文本测量 ---------------- */
+const _measureCanvas = document.createElement('canvas');
+const _measureCtx = _measureCanvas.getContext('2d');
+function measureTextWidth(text, fs){
+  _measureCtx.font = `900 ${fs}px "Arial Black", Arial, sans-serif`;
+  return _measureCtx.measureText(text).width;
+}
+
+/* ---------------- 按钮几何 ---------------- */
+function btnHeightAt(fs){
+  return fs * CONFIG.btnSizeEm + CONFIG.btnBorderPx * 2;
+}
+function btnWidthFor(text, fs){
+  const h = btnHeightAt(fs);
+  const tw = measureTextWidth(text, fs);
+  const padX = fs * CONFIG.btnPadXEm;
+  return Math.max(h, tw + padX * 2 + CONFIG.btnBorderPx * 2);
+}
+function maxBtnWidthAt(fs){
+  let m = btnHeightAt(fs);
+  for(const c of CONFIG.optionPool){
+    const w = btnWidthFor(c, fs);
+    if(w > m) m = w;
+  }
+  const w2 = btnWidthFor(currentKey, fs);
+  if(w2 > m) m = w2;
+  return m;
+}
+function slotTotalWidthAt(fs){
+  return maxBtnWidthAt(fs) * 2 + Math.round(fs * CONFIG.btnGapEm);
+}
+function slotTotalHeightAt(fs){
+  return btnHeightAt(fs) * 2 + Math.round(fs * CONFIG.btnGapEm);
+}
+function lineWidthAt(fs){
+  return CONFIG.prefixText.length * fs + slotTotalWidthAt(fs);
+}
+
+let curFontPx = 16;
+function baseFontPx(){ return curFontPx; }
+
+function computeFontPx(){
+  const vw = window.innerWidth || document.documentElement.clientWidth || 360;
+  const vh = window.innerHeight || document.documentElement.clientHeight || vw;
+  let fs = Math.round(vw * CONFIG.fontSizeVW / 100);
+  const lo = CONFIG.fontMinPx, hi = CONFIG.fontMaxPx;
+  fs = Math.max(lo, Math.min(hi, fs));
+  const max = vw - 8;
+  let guard = 0;
+  while(fs > lo && lineWidthAt(fs) > max && guard++ < 600) fs -= 1;
+  const rowH = slotTotalHeightAt(fs);
+  if(rowH > vh - 8 && CONFIG.fontMinPx < fs){
+    fs = Math.max(CONFIG.fontMinPx, Math.floor(fs * (vh - 8) / rowH));
+  }
+  return fs;
+}
+function lineTotalWidth(){ return lineWidthAt(curFontPx); }
+
+/* ---------------- 按钮样式 ---------------- */
+function styleButton(b, fs, text, forcedWidth){
+  b.className = 'btn';
+  b.style.fontSize = fs + "px";
+  const h = btnHeightAt(fs);
+  const w = forcedWidth != null ? forcedWidth : btnWidthFor(text, fs);
+  b.style.width  = w + "px";
+  b.style.height = h + "px";
+  b.style.borderWidth = CONFIG.btnBorderPx + "px";
+  b.style.background = CONFIG.btnBg;
+  b.style.borderColor = CONFIG.btnBorder;
+  b.style.borderStyle = "solid";
+  b.style.color = CONFIG.btnText;
+  b.textContent = text;
+}
+
+/* ---------------- UI 渲染 ---------------- */
+function renderSingleLine(){
+  phase = "idle";
+  started = false;
+  options.style.display = "none";
+  options.innerHTML = "";
+  line.innerHTML = "";
+  line.style.display = "flex";
+
+  curFontPx = computeFontPx();
+  const fs = baseFontPx();
+  line.style.fontSize = fs + "px";
+
+  for(const c of CONFIG.prefixText){
+    const s = document.createElement('span');
+    s.className = 'ch';
+    s.textContent = c;
+    line.appendChild(s);
+  }
+
+  slot = document.createElement('div');
+  slot.className = 'slot';
+  slot.style.position = "relative";
+  slot.style.display = "block";
+  slot.style.flex = "0 0 auto";
+  line.appendChild(slot);
+  slot.appendChild(options);
+  lockSlot();
+
+  mountSingleButton();
+}
+
+function lockSlot(){
+  const fs = curFontPx;
+  const bw = maxBtnWidthAt(fs);
+  const bh = btnHeightAt(fs);
+  const gap = Math.round(fs * CONFIG.btnGapEm);
+  const totalW = bw * 2 + gap;
+  const totalH = bh * 2 + gap;
+  slot.style.width  = totalW + "px";
+  slot.style.height = totalH + "px";
+
+  options.style.left = "0";
+  options.style.top  = "0";
+  options.style.transform = "none";
+  options.style.gap = gap + "px";
+  options.style.width  = totalW + "px";
+  options.style.height = totalH + "px";
+  options.style.gridTemplateColumns = bw + "px " + bw + "px";
+  options.style.gridTemplateRows    = bh + "px " + bh + "px";
+
+  line.style.paddingRight = "0px";
+  line.style.marginLeft   = "0px";
+  const scale = Math.min(1, (window.innerWidth - 8) / Math.max(1, lineTotalWidth()));
+  line.style.transform = scale < 1 ? "scale(" + scale + ")" : "none";
+  line.style.transformOrigin = "center center";
+}
+
+function mountSingleButton(){
+  slot.querySelectorAll('.btn,.cross').forEach(n=>n.remove());
+  options.style.display = "none";
+
+  const fs = baseFontPx();
+  const bw = maxBtnWidthAt(fs);
+  const bh = btnHeightAt(fs);
+  const gap = Math.round(fs * CONFIG.btnGapEm);
+  const totalW = bw * 2 + gap;
+  const totalH = bh * 2 + gap;
+
+  singleBtn = document.createElement('div');
+  styleButton(singleBtn, fs, currentKey, bw);
+  singleBtn.addEventListener('click', onSingleClick);
+  singleBtn.style.position = "absolute";
+  singleBtn.style.left = ((totalW - bw) / 2) + "px";
+  singleBtn.style.top  = ((totalH - bh) / 2) + "px";
+  singleBtn.style.transform = "none";
+  slot.insertBefore(singleBtn, options);
+}
+
+/* ---------------- 交互 ---------------- */
+function onSingleClick(){
+  if(phase !== "idle") return;
+  phase = "waiting";
+  const p = centerOf(singleBtn);
+  emitWave(p.x, p.y, 0);
+  spawnBarrage(x, p.x, p.y, 0);
+  setTimeout(()=>{ showOptions(); }, CONFIG.btnSwitchDelay);
+}
+
+function showOptions(){
+  phase = "choosing";
+  optionsShownAt = performance.now();
+  started = true;
+
+  if(singleBtn){ singleBtn.remove(); singleBtn = null; }
+  options.innerHTML = "";
+  options.style.display = "grid";
+
+  const fs = baseFontPx();
+  const bw = maxBtnWidthAt(fs);
+  const arr = shuffle(CONFIG.optionPool.slice());
+
+  arr.forEach((label)=>{
+    const wrap = document.createElement('div');
+    wrap.className = 'optWrap';
+
+    // cheatMode 下按钮显示当前正确字符；否则显示原始 label
+    const displayLabel = cheatMode ? currentKey : label;
+    const b = document.createElement('div');
+    styleButton(b, fs, displayLabel, bw);
+
+    const cross = document.createElement('div');
+    cross.className = 'cross';
+
+    b.addEventListener('click', ()=> onOptionClick(
+      cheatMode ? currentKey : label, b, cross
+    ));
+    wrap.appendChild(b);
+    wrap.appendChild(cross);
+    options.appendChild(wrap);
+  });
+}
+
+function centerOf(el){
+  const r = el.getBoundingClientRect();
+  return {x: r.left + r.width/2, y: r.top + r.height/2};
+}
+
+function onOptionClick(label, btnEl, crossEl){
+  if(phase !== "choosing") return;
+  const now = performance.now();
+  const dt = now - optionsShownAt;
+
+  // ★ 判定：alwaysTrue 开启，任何点击都算正确；否则要求 label 等于当前正确字符
+  const isCorrect = CONFIG.alwaysTrue || (label === currentKey);
+
+  if(isCorrect){
+    // ★ alwaysTrue 时更新 currentKey 为玩家点击的按钮文字
+    //    （cheatMode 下 label 已经是 currentKey，赋值不产生变化）
+    if(CONFIG.alwaysTrue){
+      currentKey = label;
+    }
+
+    const p = centerOf(btnEl);
+
+    if(dt <= CONFIG.comboWindow){
+      combo += 1;
+      x = Math.min(200, x + CONFIG.addPerHit);
+    }else{
+      combo = 1;
+      x = CONFIG.resetCount;
+    }
+
+    armComboTimeout();
+    triggerComboEffects(p.x, p.y);
+
+    phase = "waiting";
+    showOptions();
+  }else{
+    combo = 0;
+    x = CONFIG.resetCount;
+    clearTimeout(comboTimer); comboTimer = null;
+    stopConfetti();
+    stopBigBarrage();
+    resetBackground();
+
+    crossEl.style.display = "block";
+    btnEl.style.borderColor = "#e11";
+    btnEl.style.pointerEvents = "none";
+  }
+}
+
+function armComboTimeout(){
+  clearTimeout(comboTimer);
+  comboTimer = setTimeout(()=>{
+    combo = 0;
+    comboTimer = null;
+    stopConfetti();
+    stopBigBarrage();
+    resetBackground();
+  }, CONFIG.comboWindow + 60);
+}
+
+function triggerComboEffects(px, py){
+  emitWave(px, py, combo);
+
+  const count = Math.min(
+    CONFIG.barrageMaxCount,
+    Math.round(x + combo * CONFIG.barragePerCombo)
+  );
+  spawnBarrage(count, px, py, combo);
+
+  if(combo > CONFIG.flashCombo) flashWhite();
+  if(combo > CONFIG.confettiCombo) startConfetti();
+  if(combo > CONFIG.bigCombo) startBigBarrage();
+  if(combo > CONFIG.bgColorCombo) randomBgColor();
+  if(combo > CONFIG.megaCombo) showMegaText();
+}
+
+/* ---------------- 背景变色 ---------------- */
+function randomBgColor(){
+  const h = Math.floor(Math.random() * 360);
+  stage.style.background = `hsl(${h}, 70%, 26%)`;
+}
+function resetBackground(){
+  stage.style.background = '#000';
+}
+
+/* ---------------- 覆盖全屏大弹幕 ---------------- */
+function showMegaText(){
+  if(combo > CONFIG.megaMultiCombo){
+    const positions = [10, 30, 50, 70, 90];
+    positions.forEach((topPct, i)=>{
+      setTimeout(()=>{
+        if(combo > CONFIG.megaMultiCombo) showMegaAt(topPct, true);
+      }, i * CONFIG.megaMultiGap);
+    });
+  }else{
+    showMegaAt(50, false);
+  }
+}
+
+function showMegaAt(topPercent, multi){
+  const el = document.createElement('div');
+  el.className = 'mega';
+  // ★ 使用 currentKey，而非固定 correctKey
+  const text = CONFIG.prefixText + currentKey;
+  el.textContent = text;
+
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const len = Math.max(1, text.length);
+
+  const byWidth = (vw * 0.94) / (len * 0.72);
+  const byHeight = multi ? vh * 0.14 : vh * 0.42;
+  const fsPx = Math.min(byWidth, byHeight);
+
+  el.style.fontSize = fsPx.toFixed(1) + 'px';
+  el.style.top = topPercent + '%';
+  el.style.color = `hsl(${Math.floor(Math.random()*360)}, 95%, 60%)`;
+
+  stage.appendChild(el);
+
+  const anim = el.animate([
+    { opacity: 0, transform: 'translate(-50%,-50%) scale(0.80)' },
+    { opacity: 1, transform: 'translate(-50%,-50%) scale(1)',    offset: 0.40 },
+    { opacity: 1, transform: 'translate(-50%,-50%) scale(1)',    offset: 0.65 },
+    { opacity: 0, transform: 'translate(-50%,-50%) scale(1.08)' }
+  ], { duration: CONFIG.megaDuration, easing: 'ease-in-out', fill: 'forwards' });
+
+  anim.onfinish = () => el.remove();
+}
+
+/* ---------------- 白闪 ---------------- */
+function flashWhite(){
+  if(flashAnim) flashAnim.cancel();
+  flashAnim = flashEl.animate(
+    [{ opacity: 0.55 }, { opacity: 0 }],
+    { duration: 420, easing: 'ease-out' }
+  );
+}
+
+/* ---------------- 彩带粒子 ---------------- */
+function startConfetti(){
+  if(confettiTimer) return;
+  for(let i=0;i<6;i++) spawnConfettiParticle();
+  confettiTimer = setInterval(()=>{
+    spawnConfettiParticle();
+    spawnConfettiParticle();
+  }, 100);
+}
+function stopConfetti(){
+  if(confettiTimer){ clearInterval(confettiTimer); confettiTimer = null; }
+}
+function spawnConfettiParticle(){
+  const el = document.createElement('div');
+  el.className = 'confetti';
+  el.style.width  = rand(5, 9).toFixed(1) + 'px';
+  el.style.height = rand(10, 18).toFixed(1) + 'px';
+  el.style.left   = rand(-1, 100) + 'vw';
+  el.style.background = `hsl(${Math.floor(rand(0,360))},90%,62%)`;
+  el.style.setProperty('--dx', rand(-90, 90).toFixed(0) + 'px');
+  const dur = rand(2400, 4200);
+  el.style.animationDuration = dur + 'ms';
+  stage.appendChild(el);
+  setTimeout(()=> el.remove(), dur + 120);
+}
+
+/* ---------------- 横飞大弹幕 ---------------- */
+function startBigBarrage(){
+  if(bigTimer) return;
+  spawnBigBarrage();
+  bigTimer = setInterval(spawnBigBarrage, CONFIG.bigBarrageInterval);
+}
+function stopBigBarrage(){
+  if(bigTimer){ clearInterval(bigTimer); bigTimer = null; }
+}
+function spawnBigBarrage(){
+  const el = document.createElement('div');
+  el.className = 'bigbm';
+  // ★ 使用 currentKey
+  el.textContent = CONFIG.prefixText + currentKey;
+  el.style.fontSize = CONFIG.bigBarrageSize + 'px';
+  el.style.top = rand(6, 86).toFixed(1) + 'vh';
+  stage.appendChild(el);
+
+  const vw = window.innerWidth;
+  let width = 0;
+  let dist = 0;
+  let last = performance.now();
+
+  function step(now){
+    const dt = Math.min(50, now - last);
+    last = now;
+    if(!width) width = el.offsetWidth || 300;
+    dist += CONFIG.bigBarrageSpeed * dt / 1000;
+    el.style.transform = `translateX(${-dist.toFixed(1)}px)`;
+    if(dist > vw + width + 80){ el.remove(); return; }
+    requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+
+/* ---------------- 光波 ---------------- */
+function emitWave(cx, cy, comboLevel){
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const maxR = Math.hypot(
+    Math.max(cx, vw - cx),
+    Math.max(cy, vh - cy)
+  ) * 1.15;
+  if(maxR <= 0) return;
+
+  const wave = document.createElement('div');
+  wave.className = 'wave';
+  wave.style.left = cx + "px";
+  wave.style.top  = cy + "px";
+  wave.style.width  = (maxR * 2) + "px";
+  wave.style.height = (maxR * 2) + "px";
+
+  const c  = CONFIG.waveColor;
+  const r0 = CONFIG.waveBandRadius;
+  const bw = Math.min(
+    CONFIG.waveBandWidthMax,
+    CONFIG.waveBandWidth + Math.max(0, comboLevel || 0) * CONFIG.waveWidthPerCombo
+  );
+  const N  = 64;
+
+  const stops = [];
+  for(let i = 0; i <= N; i++){
+    const r = i / N;
+    const d = (r - r0) / bw;
+    const a = Math.exp(-d * d);
+    stops.push(`rgba(${c},${a.toFixed(4)}) ${(r * 100).toFixed(2)}%`);
+  }
+  wave.style.background = `radial-gradient(circle closest-side, ${stops.join(",")})`;
+
+  stage.appendChild(wave);
+
+  const dur = CONFIG.waveDuration;
+  const t0  = performance.now();
+
+  function step(now){
+    let t = (now - t0) / dur;
+    if(t > 1) t = 1;
+    const p = 1 - Math.pow(1 - t, CONFIG.waveEaseOut);
+    wave.style.transform = `translate(-50%,-50%) scale(${p.toFixed(4)})`;
+    wave.style.opacity   = Math.pow(1 - t, CONFIG.waveFadePower).toFixed(3);
+    if(t < 1) requestAnimationFrame(step);
+    else wave.remove();
+  }
+  requestAnimationFrame(step);
+}
+
+/* ---------------- 弹幕 ---------------- */
+function rand(a,b){ return a + Math.random()*(b-a); }
+
+function radialAngles(count, spread){
+  const step = (Math.PI*2) / count;
+  const off = Math.random()*Math.PI*2;
+  const arr = [];
+  for(let i=0;i<count;i++){
+    arr.push(off + i*step + rand(-spread, spread)*step);
+  }
+  return arr;
+}
+
+function growCurve(t){
+  const e = CONFIG.barrageGrowEase;
+  const s = t*t*(3 - 2*t);
+  const p = Math.pow(t, e);
+  return s*(1 - e*0.45) + p*(e*0.45);
+}
+
+function spawnBarrage(count, cx, cy, comboLevel){
+  if(count <= 0) return;
+
+  const lvl = Math.max(0, comboLevel || 0);
+  const speedMul = Math.min(
+    CONFIG.barrageSpeedMaxMul,
+    1 + lvl * CONFIG.barrageSpeedPerCombo
+  );
+
+  const layer = barrage.getBoundingClientRect();
+  const ox = layer.left, oy = layer.top;
+  const angles = radialAngles(count, CONFIG.barrageSpread);
+  const dt0 = 16;
+
+  // ★ 在此快照当前文字：一次发射中所有弹幕文字一致
+  const text = CONFIG.prefixText + currentKey;
+
+  for(let i=0;i<count;i++){
+    const el = document.createElement('div');
+    el.className = 'bm';
+    el.textContent = text;
+
+    const size = Math.round(rand(CONFIG.barrageMinSize, CONFIG.barrageMaxSize));
+    el.style.fontSize = size + "px";
+    el.style.color = `hsl(${Math.floor(rand(0,360))},90%,62%)`;
+
+    const ang = angles[i];
+    const speed = rand(CONFIG.barrageMinSpeed, CONFIG.barrageMaxSpeed) * speedMul;
+    const vx = Math.cos(ang) * speed;
+    let   vy = Math.sin(ang) * speed;
+
+    let angle = rand(0, 360);
+    const spin = rand(-CONFIG.barrageMaxSpin, CONFIG.barrageMaxSpin) * dt0;
+
+    let scale = CONFIG.barrageStartScale;
+
+    const j = CONFIG.barrageJitter * Math.min(size, 34);
+    let dx = rand(-j, j);
+    let dy = rand(-j, j);
+
+    el.style.left = (cx - ox) + "px";
+    el.style.top  = (cy - oy) + "px";
+    el.style.opacity = "1";
+    el.style.transform =
+      `translate(-50%,-50%) translate(${dx.toFixed(2)}px,${dy.toFixed(2)}px) ` +
+      `scale(${scale}) rotate(${angle}deg)`;
+    barrage.appendChild(el);
+
+    const start = performance.now();
+    let last = start;
+
+    function step(now){
+      const age = now - start;
+      const life = age / CONFIG.barrageLife;
+      if(life >= 1){ el.remove(); return; }
+
+      const dt = Math.min(2.5, (now - last) / dt0);
+      last = now;
+
+      const boost = age < CONFIG.barrageBoostTime
+        ? 1 + 0.9 * (1 - age / CONFIG.barrageBoostTime) : 1;
+
+      dx += vx * boost * dt;
+      dy += vy * boost * dt;
+      vy += 0.02 * dt;
+      angle += spin * dt;
+
+      if(scale < CONFIG.barragePopScale){
+        const g = Math.min(1, age / CONFIG.barrageGrowTime);
+        const k = growCurve(g);
+        scale = CONFIG.barrageStartScale +
+                (CONFIG.barragePopScale - CONFIG.barrageStartScale) * k;
+      }
+
+      const out = Math.min(1, Math.max(0, (life - 0.72) / 0.28));
+      el.style.opacity = (1 - out).toFixed(3);
+      el.style.transform =
+        `translate(-50%,-50%) translate(${dx.toFixed(2)}px,${dy.toFixed(2)}px) ` +
+        `scale(${scale.toFixed(3)}) rotate(${angle.toFixed(1)}deg)`;
+
+      requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+}
+
+/* ================================================================
+   作弊模式：基于当前时间的「四角时间密码」
+   ================================================================ */
+let cheatMode = false;
+let cheatSeq = {
+  targets: null,
+  stage:   0,
+  count:   0
+};
+
+function refreshCheatTargets(){
+  const now = new Date();
+  const h = now.getHours();
+  const d = now.getDate();
+  return [
+    Math.floor(h / 10) + 1,
+    (h % 10) + 1,
+    Math.floor(d / 10) + 1,
+    (d % 10) + 1
+  ];
+}
+
+function detectCorner(px, py){
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const col = Math.max(0, Math.min(2, Math.floor(px / (vw / 3))));
+  const row = Math.max(0, Math.min(2, Math.floor(py / (vh / 3))));
+  if(row === 0 && col === 0) return 0;
+  if(row === 0 && col === 2) return 1;
+  if(row === 2 && col === 0) return 2;
+  if(row === 2 && col === 2) return 3;
+  return -1;
+}
+
+function resetCheatSeq(){
+  cheatSeq.targets = null;
+  cheatSeq.stage = 0;
+  cheatSeq.count = 0;
+}
+
+function activateCheat(){
+  cheatMode = true;
+  cheatInd.style.display = "block";
+
+  if(flashAnim) flashAnim.cancel();
+  flashEl.style.background = '#7CFC00';
+  flashAnim = flashEl.animate(
+    [{ opacity: 0.25 }, { opacity: 0 }],
+    { duration: 500, easing: 'ease-out' }
+  );
+  setTimeout(()=>{ flashEl.style.background = '#fff'; }, 520);
+}
+
+document.addEventListener('click', (e)=>{
+  if(cheatMode) return;
+  if(phase !== "idle") return;
+
+  const corner = detectCorner(e.clientX, e.clientY);
+  if(corner === -1){ resetCheatSeq(); return; }
+
+  if(cheatSeq.targets === null){
+    cheatSeq.targets = refreshCheatTargets();
+  }
+
+  if(corner !== cheatSeq.stage){ resetCheatSeq(); return; }
+
+  cheatSeq.count++;
+  if(cheatSeq.count >= cheatSeq.targets[cheatSeq.stage]){
+    cheatSeq.stage++;
+    cheatSeq.count = 0;
+    if(cheatSeq.stage >= 4) activateCheat();
+  }
+}, true);
+
+/* ---------------- 工具 ---------------- */
+function shuffle(a){
+  for(let i=a.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [a[i],a[j]] = [a[j],a[i]];
+  }
+  return a;
+}
+
+window.addEventListener('resize', ()=>{
+  curFontPx = computeFontPx();
+  if(!started){
+    renderSingleLine();
+  }else{
+    lockSlot();
+    if(phase === "choosing" || phase === "waiting"){
+      showOptions();
+      phase = "choosing";
+    }
+  }
+});
+
+renderSingleLine();
+</script>
+</body>
+</html>
