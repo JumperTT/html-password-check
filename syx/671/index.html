@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,user-scalable=no">
+<title>67</title>
+<style>
+  html,body{
+    margin:0;padding:0;height:100%;overflow:hidden;
+    background:#04020e;
+  }
+  canvas{display:block;width:100vw;height:100vh;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+(function () {
+  'use strict';
+
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d', { alpha: false });
+
+  const FONT_FAMILY = '"Arial Black", Impact, "Helvetica Neue", Arial, sans-serif';
+  const MODE_DURATION = 7.5;   // 每个形态持续秒数
+  const EASE = 0.1;            // 形态过渡平滑系数（略微加快，大字更快到位）
+
+  let W = 0, H = 0, CX = 0, CY = 0, maxR = 0, N = 0;
+  let cols = 1, rows = 1, spx = 0, spy = 0;
+  let glyphs = [];
+  let pts = [];
+
+  /* ---------------- 从大字 "67" 中采样点位 ---------------- */
+  function sampleTextPoints() {
+    const off = document.createElement('canvas');
+    off.width = W;
+    off.height = H;
+    const c = off.getContext('2d');
+    c.fillStyle = '#fff';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    const fs = Math.min(W * 0.46, H * 0.64);
+    c.font = '900 ' + fs + 'px ' + FONT_FAMILY;
+    c.fillText('67', W / 2, H / 2);
+
+    const data = c.getImageData(0, 0, W, H).data;
+    const out = [];
+    // 采样更密，让大字轮廓更连贯
+    const step = Math.max(2, Math.round(Math.min(W, H) / 200));
+    for (let y = 0; y < H; y += step) {
+      for (let x = 0; x < W; x += step) {
+        if (data[(y * W + x) * 4 + 3] > 130) out.push({ x: x, y: y });
+      }
+    }
+    return out;
+  }
+
+  /* ---------------- 创建数字粒子 ---------------- */
+  function createGlyphs() {
+    glyphs = [];
+    const ptCount = pts.length || 1;
+    const step = ptCount / N;
+
+    for (let i = 0; i < N; i++) {
+      // 常规形态：大字号（18 ~ 46px）
+      const size = Math.round(18 + Math.random() * 28);
+      const p = pts.length ? pts[Math.min(ptCount - 1, Math.floor(i * step))] : { x: Math.random() * W, y: Math.random() * H };
+
+      glyphs.push({
+        char: i % 2 === 0 ? '6' : '7',
+        x: Math.random() * W,
+        y: Math.random() * H,
+        tx: 0, ty: 0,
+        size: size,
+        font: '900 ' + size + 'px ' + FONT_FAMILY,
+        // 组成"67"大字时使用的小字号，避免糊成一团
+        fontSmall: '900 ' + Math.max(7, Math.round(size * 0.42)) + 'px ' + FONT_FAMILY,
+        baseHue: (i / N) * 360 + (Math.random() * 70 - 35),
+        baseAngle: Math.random() * Math.PI * 2,
+        radius: Math.sqrt(Math.random()) * maxR,
+        phase: Math.random() * Math.PI * 2,
+        rot: Math.random() * Math.PI * 2,
+        rotSpeed: (Math.random() - 0.5) * 1.8,
+        spinFactor: 0.55 + Math.random() * 1.5,
+        fallSpeed: 1 + Math.random() * 3.6,
+        rainX: Math.random() * W,
+        ring: Math.floor(Math.random() * 5),
+        ptIndex: Math.min(ptCount - 1, Math.floor(i * step))
+      });
+    }
+  }
+
+  /* ---------------- 六种形态 ---------------- */
+  const MODES = [
+
+    /* 1. 旋转星系 */
+    {
+      update(lt, g, i, gt) {
+        const speed = 0.35 + 1.9 * (1 - g.radius / maxR);
+        const a = g.baseAngle + gt * speed * g.spinFactor;
+        const r = g.radius * (1 + 0.09 * Math.sin(gt * 1.8 + g.phase));
+        g.tx = CX + Math.cos(a) * r * 1.18;
+        g.ty = CY + Math.sin(a) * r * 0.86;
+      }
+    },
+
+    /* 2. 巨型「67」—— 精确对齐采样点，取消抖动 */
+    {
+      update(lt, g, i, gt) {
+        const p = pts[g.ptIndex];
+        if (!p) return;
+        g.tx = p.x;
+        g.ty = p.y;
+      }
+    },
+
+    /* 3. 数字雨 */
+    {
+      enter(g) {
+        g.ty = g.y;
+        g.rainX = Math.random() * W;
+      },
+      update(lt, g, i, gt) {
+        g.ty += g.fallSpeed * 2.1;
+        if (g.ty > H + 110) {
+          g.ty = -110;
+          g.y = -110;
+          g.rainX = Math.random() * W;
+          g.tx = g.rainX;
+        }
+        g.tx = g.rainX + Math.sin(gt * 1.5 + g.phase) * 35;
+      }
+    },
+
+    /* 4. 冲击波环 */
+    {
+      update(lt, g, i, gt) {
+        const dir = g.spinFactor > 1.1 ? 1 : -1;
+        const a = g.baseAngle + gt * 0.6 * dir;
+        const ph = (gt * 0.52 + g.ring * 0.2) % 1;
+        const r = ph * maxR * 1.08;
+        g.tx = CX + Math.cos(a) * r;
+        g.ty = CY + Math.sin(a) * r * 0.9;
+      }
+    },
+
+    /* 5. 吸积旋涡 */
+    {
+      update(lt, g, i, gt) {
+        const k = g.radius / maxR;
+        const speed = 0.3 + 3.2 * (1 - k);
+        const a = g.baseAngle + gt * speed * g.spinFactor;
+        const r = g.radius * (0.55 + 0.45 * Math.sin(gt * 1.15 + g.phase));
+        g.tx = CX + Math.cos(a) * r * 1.25;
+        g.ty = CY + Math.sin(a) * r * 1.25;
+      }
+    },
+
+    /* 6. 波浪矩阵 */
+    {
+      update(lt, g, i, gt) {
+        const col = i % cols;
+        const row = (i / cols) | 0;
+        g.tx = col * spx + spx * 0.5 + Math.sin(gt * 2 + row * 0.45) * spx * 0.5;
+        g.ty = row * spy + spy * 0.5 + Math.cos(gt * 2 + col * 0.45) * spy * 0.5;
+      }
+    }
+  ];
+
+  /* ---------------- 尺寸自适应 ---------------- */
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    CX = W / 2;
+    CY = H / 2;
+    maxR = Math.hypot(W, H) * 0.5;
+
+    // 粒子数量略增，配合小字号让大字更密实
+    N = Math.round(Math.min(850, Math.max(300, (W * H) / 2200)));
+
+    cols = Math.max(1, Math.ceil(Math.sqrt(N * (W / H))));
+    rows = Math.max(1, Math.ceil(N / cols));
+    spx = W / cols;
+    spy = H / rows;
+
+    pts = sampleTextPoints();
+    createGlyphs();
+
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#04020e';
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  /* ---------------- 主循环 ---------------- */
+  let startTime = 0;
+  let modeIdx = 0;
+  let modeStartTime = 0;
+
+  function frame(now) {
+    const gt = (now - startTime) / 1000;
+
+    /* 形态切换 */
+    if (gt - modeStartTime > MODE_DURATION) {
+      modeIdx = (modeIdx + 1) % MODES.length;
+      modeStartTime = gt;
+      const m = MODES[modeIdx];
+      if (m.enter) {
+        for (let i = 0; i < glyphs.length; i++) m.enter(glyphs[i], gt);
+      }
+    }
+
+    const mode = MODES[modeIdx];
+    const lt = gt - modeStartTime;
+    const isBig67 = (modeIdx === 1);
+
+    /* 拖尾式清屏 —— 加大衰减值，拖尾更短 */
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = 'rgba(4, 2, 14, 0.4)';
+    ctx.fillRect(0, 0, W, H);
+
+    /* 叠加发光 */
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.55;
+    const hueShift = (gt * 52) % 360;
+
+    for (let i = 0; i < glyphs.length; i++) {
+      const g = glyphs[i];
+
+      mode.update(lt, g, i, gt);
+
+      g.x += (g.tx - g.x) * EASE;
+      g.y += (g.ty - g.y) * EASE;
+
+      /* 组成大字时旋转快速归零，让字形轮廓清晰；其余形态正常旋转 */
+      if (isBig67) {
+        g.rot *= 0.82;
+        if (Math.abs(g.rot) < 0.005) g.rot = 0;
+      } else {
+        g.rot += g.rotSpeed * 0.035;
+      }
+
+      const hue = (g.baseHue + hueShift) % 360;
+
+      ctx.save();
+      ctx.translate(g.x, g.y);
+      ctx.rotate(g.rot);
+      /* 大字形态用小字号 + 更亮的颜色，突出轮廓 */
+      ctx.font = isBig67 ? g.fontSmall : g.font;
+      ctx.fillStyle = 'hsl(' + (hue | 0) + ',' + (isBig67 ? 95 : 85) + '%,' + (isBig67 ? 56 : 42) + '%)';
+      ctx.fillText(g.char, 0, 0);
+      ctx.restore();
+    }
+
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------------- 启动 ---------------- */
+  let resizeTimer = null;
+  window.addEventListener('resize', function () {
+    if (resizeTimer) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(resize, 180);
+  });
+
+  resize();
+  startTime = performance.now();
+  modeStartTime = 0;
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
