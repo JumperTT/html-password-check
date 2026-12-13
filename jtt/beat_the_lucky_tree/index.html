@@ -1,0 +1,2922 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Beat the Lucky Tree</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; }
+  body { background: #000; overflow: hidden; }
+  #stage { display: block; position: absolute; top: 0; left: 0; transform-origin: center center; }
+  #startScreen, #settingsScreen, #helpScreen {
+    position: fixed; inset: 0; background: #000; z-index: 20;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    font-family: "WenQuanYi Micro Hei", "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: #fff; text-align: center;
+  }
+  #startScreen h1 { font-size: clamp(34px, 7vw, 64px); letter-spacing: 5px; font-weight: 700; }
+  #startScreen p { margin-top: 16px; font-size: clamp(14px, 2.6vw, 20px); color: #9a9a9a; letter-spacing: 3px; }
+  #startBtn, #settingsBtn, #backBtn, #resetBtn, #restartBtn, #winBackBtn, #helpBtn, #helpBackBtn {
+    width: 200px; height: 56px;
+    background: #808080; color: #fff; border: none;
+    font-size: 20px; letter-spacing: 8px; text-indent: 8px;
+    font-family: inherit; cursor: pointer;
+  }
+  #startBtn { margin-top: 52px; }
+  #settingsBtn, #resetBtn, #helpBtn { margin-top: 14px; height: 44px; background: #5a5a5a; font-size: 16px; }
+  #resetBtn { display: none; } /* 仅通关后点过「返回」才显示 */
+  #backBtn, #helpBackBtn { margin-top: 40px; background: #5a5a5a; font-size: 16px; }
+  #startBtn:hover, #settingsBtn:hover, #backBtn:hover, #resetBtn:hover, #restartBtn:hover, #winBackBtn:hover, #helpBtn:hover, #helpBackBtn:hover { background: #969696; }
+  #startBtn:active, #settingsBtn:active, #backBtn:active, #resetBtn:active, #restartBtn:active, #winBackBtn:active, #helpBtn:active, #helpBackBtn:active { background: #6f6f6f; }
+  #winScreen {
+    position: fixed; inset: 0; z-index: 30; display: none;
+    flex-direction: column; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.72);
+    font-family: "WenQuanYi Micro Hei", "PingFang SC", "Microsoft YaHei", sans-serif;
+    text-align: center;
+  }
+  #winTitle {
+    font-size: clamp(56px, 14vw, 120px); font-weight: 700; letter-spacing: 14px;
+    color: #ffd24a; text-shadow: 0 0 28px rgba(255,180,60,.65);
+    transform: translateY(-160px); opacity: 0;
+    transition: transform 1s cubic-bezier(.22,.9,.3,1), opacity 1s ease;
+  }
+  #winScreen.show #winTitle { transform: translateY(0); opacity: 1; }
+  #winActions {
+    margin-top: 46px; display: flex; flex-direction: column; align-items: center;
+    opacity: 0; transform: translateY(-30px);
+    transition: opacity .7s ease .55s, transform .7s ease .55s;
+  }
+  #winScreen.show #winActions { opacity: 1; transform: translateY(0); }
+  #winBackBtn { margin-top: 14px; height: 44px; background: #5a5a5a; font-size: 16px; }
+  #settingsScreen, #helpScreen { display: none; }
+  #settingsScreen h2, #helpScreen h2 { font-size: clamp(24px, 5vw, 38px); letter-spacing: 6px; }
+  #helpText {
+    margin-top: 34px; max-width: min(560px, 84vw);
+    font-size: clamp(15px, 2.6vw, 19px); line-height: 1.9;
+    color: #c8c8c8; letter-spacing: 1px;
+  }
+  #settingsScreen label { margin-top: 34px; font-size: 16px; color: #c8c8c8; letter-spacing: 2px; }
+  #zoomSlider { margin-top: 20px; width: min(260px, 70vw); accent-color: #a0a0a0; cursor: pointer; }
+  #zoomVal { margin-top: 12px; font-size: 15px; color: #9a9a9a; letter-spacing: 2px; }
+  #settingsScreen label[for="langSelect"] { margin-top: 26px; }
+  #langSelect {
+    margin-top: 16px; width: min(260px, 70vw); height: 42px;
+    background: #3a3a3a; color: #fff; border: 1px solid #777;
+    font-family: inherit; font-size: 16px; text-align: center; text-align-last: center;
+    cursor: pointer;
+  }
+  #langSelect:hover { background: #4a4a4a; }
+  /* 英文排版：收紧中文用的大字距与缩进 */
+  body.lang-en #startScreen h1 { font-size: clamp(26px, 5.4vw, 52px); letter-spacing: 1px; }
+  body.lang-en #startScreen p { letter-spacing: .5px; }
+  body.lang-en #startBtn, body.lang-en #settingsBtn, body.lang-en #backBtn,
+  body.lang-en #resetBtn, body.lang-en #restartBtn, body.lang-en #winBackBtn,
+  body.lang-en #helpBtn, body.lang-en #helpBackBtn {
+    font-size: 18px; letter-spacing: 1px; text-indent: 0;
+  }
+  body.lang-en #settingsScreen h2, body.lang-en #settingsScreen label,
+  body.lang-en #helpScreen h2, body.lang-en #helpText { letter-spacing: 1px; }
+  body.lang-en #winTitle { letter-spacing: 4px; }
+  body.lang-en #treeName { letter-spacing: 1px; }
+  #pauseBtn {
+    position: fixed; top: 14px; left: 14px; z-index: 10; display: none;
+    width: 48px; height: 36px; background: rgba(120,120,120,0.55);
+    color: #fff; border: 1px solid #777; font-family: inherit;
+    font-size: 16px; letter-spacing: 2px; cursor: pointer;
+  }
+  #pauseBtn:hover { background: rgba(160,160,160,0.7); }
+  #negWord {
+    display: inline-block; color: inherit; cursor: grab;
+    touch-action: none; user-select: none;
+  }
+  #negWord:active { cursor: grabbing; }
+  #startScreen h1.unlucky { color: #ffd76a; text-shadow: 0 0 18px rgba(255,180,60,.55); }
+  #hud {
+    position: fixed; top: 14px; right: 14px; z-index: 12; display: none;
+    width: min(230px, 42vw); padding: 10px 12px;
+    background: rgba(0,0,0,.55); border: 1px solid rgba(150,150,150,.45);
+    font-family: "WenQuanYi Micro Hei", "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: #d8d8d8; font-size: 12px; letter-spacing: 1px;
+    transition: opacity .8s ease; opacity: 1;
+  }
+  #hud.hurt { border-color: #e8543c; box-shadow: 0 0 14px rgba(232,84,60,.6); }
+  #hud.lucky { border-color: #ffd24a; box-shadow: 0 0 14px rgba(255,210,74,.6); }
+  #treeName { margin-bottom: 8px; font-size: 13px; color: #aaa; letter-spacing: 2px; }
+  .barRow { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
+  .barWrap { height: 8px; background: #2a2a2a; border: 1px solid #555; overflow: hidden; flex: 1; margin-left: 8px; }
+  .barFill { height: 100%; width: 100%; transition: width .15s linear; }
+  #luckBar { background: linear-gradient(90deg, #a8791d, #ffd24a); }
+  #hpBar { background: linear-gradient(90deg, #7a2218, #e8543c); }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<button id="pauseBtn">| |</button>
+<div id="startScreen">
+  <h1 id="bigTitle">打倒幸运树</h1>
+  <p><span id="subPre">你打</span><span id="negWord">不</span><span id="subPost">到这棵树，因为它很幸运</span></p>
+  <button id="startBtn">开始</button>
+  <button id="settingsBtn">设置</button>
+  <button id="helpBtn">提示</button>
+  <button id="resetBtn">重新开始</button>
+</div>
+<div id="helpScreen">
+  <h2 id="helpTitle">提示</h2>
+  <p id="helpText">你的目标是砍掉这棵树，试试随便点击，拖拽或者摩擦屏幕，包括开始页面</p>
+  <button id="helpBackBtn">返回</button>
+</div>
+<div id="hud">
+  <div id="treeName">幸运树</div>
+  <div class="barRow"><span id="luckLabel">幸运</span><div class="barWrap"><div id="luckBar" class="barFill"></div></div><span id="luckVal">100</span></div>
+  <div class="barRow"><span id="hpLabel">血量</span><div class="barWrap"><div id="hpBar" class="barFill"></div></div><span id="hpVal">500</span></div>
+</div>
+<div id="winScreen">
+  <h1 id="winTitle">成功</h1>
+  <div id="winActions">
+    <button id="restartBtn">重新开始</button>
+    <button id="winBackBtn">返回</button>
+  </div>
+</div>
+<div id="settingsScreen">
+  <h2 id="settingsTitle">设置</h2>
+  <label id="zoomLabel" for="zoomSlider">游戏缩放倍数</label>
+  <input type="range" id="zoomSlider" min="0.1" max="10" step="0.05" value="1">
+  <span id="zoomVal">1.00 ×</span>
+  <label id="langLabel" for="langSelect">语言</label>
+  <select id="langSelect">
+    <option value="zh">中文</option>
+    <option value="en">English</option>
+  </select>
+  <button id="backBtn">返回</button>
+</div>
+<script>
+(function () {
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d');
+  const MAX_DEPTH = 6;
+  const SKY_G = 500 * 0.35; // 天降巨石统一重力加速度与预判共用
+
+  // 地面线 = tree.groundY（草根/泥土上沿）。物理接触线略低于它，
+  // 让落地实体真正压进泥土表层，而不是整块悬在"地面线上方"造成浮空感。
+  const GROUND_SINK = 6;
+  function groundContact() { return tree.groundY + GROUND_SINK; }
+  // 所有特效只允许出现在地表接触线以上
+  function aboveY(pad) { return groundContact() - (pad || 0); }
+  function clampAbove(y, pad) { return Math.min(y, aboveY(pad)); }
+
+  function makeRng(seed) {
+    let s = seed >>> 0;
+    return function () {
+      s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff;
+      return s / 0x7fffffff;
+    };
+  }
+
+  let tree = null;
+  let leaves = [];
+  let stars = [];
+  let rocks = [];
+  let winds = [];
+  let shards = [];
+  let sparks = [];
+  let smokeFields = []; // 烟雾排斥场：只推枝干，烟雾自身不动
+  let missiles = [];      // 左右滑动飘来的导弹
+  let boulders = [];      // 拦截导弹用的巨石
+  let skyBoulders = [];   // 上往下滑动：屏幕上方掉下的巨石
+  let swarmMissiles = []; // 左右两侧同时飞来的群体导弹
+  let drillers = [];    // 泥土中的三角形钻头
+  let dirtStones = [];  // 钻头前方突然出现的石头
+  let dirtBlasts = [];  // 泥土中的爆炸（自绘，不进入地面以上的特效体系）
+  let dirtMotes = [];   // 钻头带起的棕色泥土粒子（短暂淡出，不留痕迹）
+  let bigDrills = [];   // 泥土区上滑：从底部冒出的巨大钻头
+  let swarmDrills = []; // 左右两侧涌来炸掉大钻头的群体小钻头
+  let swipeStart = null, dirtSwipeStart = null, lastSwipeTime = 0;
+  let dirtSpecks = []; // 泥土里的静态深色颗粒（背景装饰，不属于特效）
+  let grasses = [];    // 长在地面上的几何风小草（静态背景装饰，可被点燃）
+  let grassFire = null; // 草火事件：从两边往中间蔓延
+  let rain = null;      // 灭火的雨（几秒后停）
+  let raindrops = [];   // 蓝灰色细线雨滴
+  let fireMotes = [];   // 火焰粒子 / 灭火时的水汽
+  let rubStart = null;  // 在小草位置反复摩擦的手势
+  const LUCK_MAX = 100, HP_MAX = 500;
+  let luck = LUCK_MAX, hp = HP_MAX; // 幸运值 / 血量
+  let luckEnabled = false; // 拖过「不」字之后才引入幸运值/血量设定
+  let hitFx = [];        // 被打时的红色命中特效
+  let fallingParts = []; // 被打掉的树叶/树枝（落地躺几秒后消失）
+  let leafDrifts = [];   // 石头砸中时额外生成的飘落树叶粒子（不动树上的真叶）
+  let regrowQueue = [];  // 掉落部件消失后再隔半秒、缓慢长回原枝叶
+  let treeTremor = { t: 0, dur: 0, amp: 0 }; // 整棵树颤抖
+  let treeSway = { t: 0, dur: 0, amp: 0 };   // 树枝摇晃
+  const TREE_FIRE_DUR = 3.4, TREE_FIRE_RAMP = 1.2;
+  let treeFire = { t: 0, dur: 0 }; // 整棵树缓慢蔓延着火/缓慢熄火
+  // 血量清零后的演出：淡出 HUD → 等旧动画结束 → 逐片掉叶/逐根解体 → 中心主干躺倒 90° → 成功页
+  const GO_WAIT = 1.0, GO_OLD_TIMEOUT = 14, GO_DIS_DUR = 5.0, GO_FALL = 1.8;
+  const GO_MAX_ANG = Math.PI / 2; // 躺倒 90°
+  let gameOver = false, goPhase = 'idle', goT = 0, goFallAng = 0, goHudHidden = false;
+  let goFallDir = -1;               // 主干朝左或朝右随机倒下
+  let goQueue = [], goIdx = 0, goInterval = 0.02, goNextAt = 0; // 解体队列：一个一个来
+  let starFlights = [];  // 被点击后飞向幸运值条的黄色小星星
+  let shake = 0, hudFlash = 0;
+  let treeTopX = 0, treeTopY = 0, treeSpan = 0;
+  // 点击「开始」正式启动游戏时才抽种子；窗口缩放沿用同一棵，不重新抽
+  let started = false, paused = false;
+  let treeSeed = 0;
+  let rafId = 0;
+  const ZOOM_UNIT = 0.6; // 标定：设置里的 1 倍 = 旧版 0.6 倍的实际画面大小
+  let zoom = ZOOM_UNIT;  // 实际绘制缩放 = 滑块设置值 × ZOOM_UNIT
+  let viewOffX = 0, viewOffY = 0; // 缩放后游戏世界在画布上的居中偏移
+
+  // 画布始终铺满整个屏幕：缩小时多出来的区域仍是画布，可正常显示与交互
+  function applyZoom() {
+    viewOffX = (canvas.width - canvas.width * zoom) / 2;
+    viewOffY = (canvas.height - canvas.height * zoom) / 2;
+    buildGrass();
+  }
+  // 当前屏幕可见范围对应的「世界坐标」边界（缩放后可能超出 0..canvas.width）
+  function viewBounds() {
+    return {
+      minX: -viewOffX / zoom, maxX: (canvas.width - viewOffX) / zoom,
+      minY: -viewOffY / zoom, maxY: (canvas.height - viewOffY) / zoom
+    };
+  }
+
+  // 地面小草：沿整个可见世界宽度铺满，根部正好落在地面线上
+  // 独立随机序列，不影响树形；缩放改变时重新铺一次，保证缩到很小时两侧也有草
+  function buildGrass() {
+    const grng = makeRng((treeSeed ^ 0x2c1d77) >>> 0);
+    const gb = viewBounds();
+    const groundY = canvas.height * (2 / 3);
+    grasses = [];
+    const gCount = Math.min(600, Math.max(12, Math.floor((gb.maxX - gb.minX) / 11)));
+    for (let i = 0; i < gCount; i++) {
+      const gx = gb.minX + (i + 0.2 + grng() * 0.6) * (gb.maxX - gb.minX) / gCount;
+      const blades = [];
+      const nb = 2 + Math.floor(grng() * 2); // 每丛 2~3 片叶
+      for (let j = 0; j < nb; j++) {
+        blades.push({
+          h: 8 + grng() * 16,
+          tilt: (grng() - 0.5) * 0.9,
+          w: 1.6 + grng() * 1.6,
+          c: grng() < 0.5 ? '#3f7d33' : '#5aa044'
+        });
+      }
+      grasses.push({ x: gx, y: groundY, blades: blades,
+                     burning: false, burnT: 0, moteTimer: 0 });
+    }
+    grassFire = null; rain = null; raindrops = []; fireMotes = [];
+  }
+
+  // —— 小草摩擦点火：从两边往中间逐渐着火；快烧到树时突然下雨灭火 ——
+  const RUB_BAND = 64;       // 摩擦监测带高度（原 32，翻倍）
+  const BURN_TIME = 7.6;     // 火从两边蔓延到中间（原 3.8，速度减半）
+  function igniteGrass() {
+    if (grassFire || rain) return;
+    for (let i = 0; i < grasses.length; i++) {
+      grasses[i].burning = false; grasses[i].burnT = 0; grasses[i].moteTimer = 0;
+    }
+    grassFire = { t: 0, front: 0, rained: false, extinguished: false };
+  }
+  function startRain() {
+    if (!tryDodge(16)) return false; // 幸运耗尽：雨不来了，火会烧到树
+    rain = { t: 0, dur: 6.0, acc: 0 };
+    grassFire.rained = true;
+    grassFire.extinguished = true; // 雨一落下火势就不再向中间蔓延
+    return true;
+  }
+  function spawnFlameMote(g) {
+    const cs = ['#ffd24a', '#ff9e3d', '#ff6a2b', '#ffef9f'];
+    fireMotes.push({
+      x: g.x + (Math.random() - 0.5) * 8,
+      y: g.y - 12 - Math.random() * 12,
+      vx: (Math.random() - 0.5) * 22, vy: -(28 + Math.random() * 45),
+      g: -12, r: 2.4 + Math.random() * 4.4,
+      color: cs[Math.floor(Math.random() * cs.length)], kind: 'flame',
+      life: 0, maxLife: 0.35 + Math.random() * 0.45
+    });
+  }
+  function spawnSteam(x, y) {
+    fireMotes.push({
+      x: x, y: y, vx: (Math.random() - 0.5) * 26, vy: -(12 + Math.random() * 26),
+      g: -6, r: 2 + Math.random() * 3,
+      color: '#9fb6c4', life: 0, maxLife: 0.3 + Math.random() * 0.4
+    });
+  }
+  function updateAndDrawFireRain(dt, vb) {
+    // 火势：从草带两端向中间推进，逐丛点燃
+    if (grassFire && !grassFire.extinguished) {
+      grassFire.t += dt;
+      grassFire.front = Math.min(0.5, grassFire.t / BURN_TIME);
+      const n = grasses.length;
+      for (let i = 0; i < n; i++) {
+        const pos = n > 1 ? i / (n - 1) : 0.5;
+        if (!grasses[i].burning && Math.min(pos, 1 - pos) <= grassFire.front) {
+          grasses[i].burning = true; grasses[i].burnT = 0;
+        }
+      }
+      // 火是否（快）碰到树：用火苗与枝条/叶片的真实几何距离，不用进度或 bbox
+      if (grassFire.front >= 0.4) {
+        const obs = collectObstacles();
+        function fireTouch(pad) {
+          for (let i = 0; i < grasses.length; i++) {
+            const g = grasses[i];
+            if (!g.burning || Math.abs(g.x - canvas.width / 2) > 200) continue;
+            const hy = g.y - 10;
+            for (let j = 0; j < obs.segs.length; j++)
+              if (segDist(g.x, hy, obs.segs[j]) <= obs.segs[j].r + pad) return { x: g.x, y: hy };
+            for (let j = 0; j < obs.circs.length; j++)
+              if (Math.hypot(g.x - obs.circs[j].x, hy - obs.circs[j].y) <= obs.circs[j].r + pad) return { x: g.x, y: hy };
+          }
+          return null;
+        }
+        // 快要烧到树先尝试下雨灭火（成功就不再可能命中）
+        if (!grassFire.rainTried && fireTouch(55)) {
+          grassFire.rainTried = true;
+          if (!startRain()) grassFire.noRain = true; // 幸运耗尽：雨没来，火会烧到树
+        }
+        // 雨没来且火真碰到枝叶：整棵树着火，草火结束
+        const hit = fireTouch(16);
+        if (hit && !grassFire.rained && !grassFire.extinguished) {
+          takeHit(hit.x, clampAbove(hit.y, 20), 16, 'fire');
+          grassFire = null;
+          for (let i = 0; i < grasses.length; i++) grasses[i].burning = false;
+        }
+      }
+    }
+    // 燃烧中的草持续冒火焰粒子
+    for (let i = 0; i < grasses.length; i++) {
+      const g = grasses[i];
+      if (!g.burning) continue;
+      g.burnT += dt;
+      g.moteTimer += dt;
+      if (g.moteTimer >= 0.1 && fireMotes.length < 260) { g.moteTimer = 0; spawnFlameMote(g); }
+    }
+    // 雨：蓝灰色细线从天而降，碰到火就熄灭
+    if (rain) {
+      rain.t += dt;
+      rain.acc += 160 * dt;
+      while (rain.acc >= 1 && raindrops.length < 240) {
+        rain.acc -= 1;
+        raindrops.push({
+          x: vb.minX + Math.random() * (vb.maxX - vb.minX),
+          y: vb.minY - 20 - Math.random() * 90,
+          vy: 900 + Math.random() * 550, len: 14 + Math.random() * 14
+        });
+      }
+      const fireY = tree.groundY - 26;
+      for (let i = raindrops.length - 1; i >= 0; i--) {
+        const r = raindrops[i];
+        r.y += r.vy * dt;
+        if (r.y + r.len >= fireY) {
+          for (let j = 0; j < grasses.length; j++) {
+            const g = grasses[j];
+            if (g.burning && Math.abs(g.x - r.x) < 40) {
+              g.burning = false; g.burnT = 0;
+              if (fireMotes.length < 320) spawnSteam(r.x, fireY);
+            }
+          }
+          for (let k = fireMotes.length - 1; k >= 0; k--) {
+            if (fireMotes[k].kind === 'flame' && Math.abs(fireMotes[k].x - r.x) < 40) fireMotes.splice(k, 1);
+          }
+          raindrops.splice(i, 1); continue;
+        }
+        if (r.y > groundContact() + 10) { raindrops.splice(i, 1); continue; }
+      }
+      if (rain.t >= rain.dur) { // 几秒后雨停，草恢复正常
+        rain = null; raindrops = []; grassFire = null;
+        for (let i = 0; i < grasses.length; i++) {
+          grasses[i].burning = false; grasses[i].burnT = 0;
+        }
+      }
+    }
+    // 火焰 / 水汽粒子
+    for (let i = fireMotes.length - 1; i >= 0; i--) {
+      const m = fireMotes[i];
+      m.life += dt;
+      if (m.life >= m.maxLife) { fireMotes.splice(i, 1); continue; }
+      m.vy += m.g * dt;
+      m.x += (m.vx + (m.kind === 'treeFlame'
+        ? Math.sin(m.life * 9 + (m.phase || 0)) * 26 : 0)) * dt;
+      m.y += m.vy * dt;
+      ctx.globalAlpha = (1 - m.life / m.maxLife) *
+                        (m.kind === 'treeFlame' ? 0.95 : 0.9);
+      ctx.fillStyle = m.color;
+      ctx.beginPath();
+      ctx.ellipse(m.x, m.y, m.r, m.r * 0.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    // 雨线
+    ctx.strokeStyle = '#7f97ad';
+    ctx.lineWidth = 1.1;
+    ctx.globalAlpha = 0.75;
+    for (let i = 0; i < raindrops.length; i++) {
+      const r = raindrops[i];
+      ctx.beginPath();
+      ctx.moveTo(r.x, r.y);
+      ctx.lineTo(r.x - 2, r.y + r.len);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // —— 幸运值 / 血量：每次躲避攻击消耗幸运值，耗尽后挨打掉血 ——
+  const hud = document.getElementById('hud');
+  const luckBar = document.getElementById('luckBar');
+  const hpBar = document.getElementById('hpBar');
+  const luckVal = document.getElementById('luckVal');
+  const hpVal = document.getElementById('hpVal');
+  const treeName = document.getElementById('treeName');
+
+  function updateHud() {
+    luckBar.style.width = (luck / LUCK_MAX * 100) + '%';
+    hpBar.style.width = (hp / HP_MAX * 100) + '%';
+    luckVal.textContent = Math.round(luck);
+    hpVal.textContent = Math.round(hp);
+  }
+  // 一次躲避：设定未引入前不消耗、永远躲得开；引入后幸运耗尽则躲避失败
+  function tryDodge(cost) {
+    if (!luckEnabled) return true;
+    if (luck <= 0) return false;
+    luck = Math.max(0, luck - (cost || 10));
+    updateHud();
+    return true;
+  }
+  // 躲不掉：扣血 + 红色命中特效 + 短暂震屏 + 按攻击类型的专属受击特效
+  function takeHit(x, y, dmg, kind) {
+    if (gameOver) return;
+    hp = Math.max(0, hp - (dmg || 12));
+    updateHud();
+    spawnHitFx(x, y);
+    shake = 0.3;
+    hudFlash = 0.36;
+    hud.classList.add('hurt');
+    onTreeHit(kind || 'rock', x, y);
+    if (hp <= 0) startGameOver();
+  }
+
+  // —— 血量清零：禁止新特效与暂停，淡出 HUD，等旧动画结束 → 逐件解体 → 主干倒下 → 成功页 ——
+  function clearSceneFx() {
+    stars = []; rocks = []; winds = []; shards = []; sparks = []; smokeFields = [];
+    missiles = []; boulders = []; skyBoulders = []; swarmMissiles = [];
+    drillers = []; dirtStones = []; dirtBlasts = []; dirtMotes = []; bigDrills = []; swarmDrills = [];
+    fallingParts = []; leafDrifts = []; regrowQueue = []; hitFx = []; starFlights = [];
+    fireMotes = []; raindrops = []; rain = null; grassFire = null;
+    for (let i = 0; i < grasses.length; i++) {
+      grasses[i].burning = false; grasses[i].burnT = 0; grasses[i].moteTimer = 0;
+    }
+    treeTremor = { t: 0, dur: 0, amp: 0 };
+    treeSway = { t: 0, dur: 0, amp: 0 };
+    treeFire = { t: 0, dur: 0 };
+    shake = 0; hudFlash = 0; hud.classList.remove('hurt', 'lucky');
+    swipeStart = null; dirtSwipeStart = null; rubStart = null;
+  }
+  // 旧动画是否全部结束（常驻的星星不算动画）
+  function oldFxDone() {
+    const arrays = [rocks, winds, shards, sparks, smokeFields,
+      missiles, boulders, skyBoulders, swarmMissiles,
+      drillers, dirtStones, dirtBlasts, dirtMotes, bigDrills, swarmDrills,
+      fallingParts, leafDrifts, regrowQueue, hitFx, starFlights, fireMotes, raindrops];
+    for (let i = 0; i < arrays.length; i++) if (arrays[i].length) return false;
+    if (rain || grassFire) return false;
+    if (grasses.some(function (g) { return g.burning; })) return false;
+    if (treeFire.t < treeFire.dur) return false;
+    if (treeTremor.t < treeTremor.dur || treeSway.t < treeSway.dur) return false;
+    if (shake > 0) return false;
+    return true;
+  }
+  function startGameOver() {
+    if (gameOver) return;
+    gameOver = true;
+    goPhase = 'waitOld'; goT = 0; goFallAng = 0; goHudHidden = false;
+    goQueue = []; goIdx = 0; goNextAt = 0;
+    goFallDir = Math.random() < 0.5 ? -1 : 1; // 主干随机朝左或朝右倒
+    // 不清场：让场上旧动画自然播完，输入与暂停按钮已由 gameOver 禁用
+    swipeStart = null; dirtSwipeStart = null; rubStart = null;
+    document.getElementById('pauseBtn').style.display = 'none';
+    hud.style.opacity = '0'; // 血量条等 HUD 淡出
+  }
+  // 解体队列：叶子先一片片掉，再让除最开始那根最粗主干外的所有枝条由末梢向内逐根脱落
+  function buildDisassembleQueue() {
+    const q = [];
+    const ls = leaves.slice();
+    for (let i = ls.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = ls[i]; ls[i] = ls[j]; ls[j] = t;
+    }
+    ls.forEach(function (l) { q.push({ kind: 'leaf', o: l }); });
+    const bs = [];
+    (function walk(n) {
+      if (n !== tree.root) bs.push(n); // 只有最开始那根最粗的枝条留着倒下
+      n.children.forEach(walk);
+    })(tree.root);
+    bs.sort(function (a, b) { return a.depth - b.depth; }); // 末梢 depth 小，先脱落
+    bs.forEach(function (n) { q.push({ kind: 'branch', o: n }); });
+    return q;
+  }
+  function startDisassemble() {
+    clearSceneFx(); // 等待超时才走到这里时，强制收尾
+    leaves.forEach(function (l) { l.hidden = false; l.grow = 1; });
+    (function walk(n) { n.hidden = false; n.grow = 1; n.children.forEach(walk); })(tree.root);
+    goQueue = buildDisassembleQueue();
+    goIdx = 0; goT = 0; goNextAt = 0;
+    goInterval = Math.min(0.02, GO_DIS_DUR / Math.max(1, goQueue.length));
+    goPhase = 'disassemble';
+  }
+  function updateGameOver(dt) {
+    if (!gameOver) return;
+    goT += dt;
+    if (goPhase === 'waitOld') {
+      if (goT >= 0.8 && !goHudHidden) {
+        goHudHidden = true; hud.style.display = 'none';
+      }
+      // 最少等 1 秒，且必须等旧的动画全部结束（超时兜底）
+      if ((goT >= GO_WAIT && oldFxDone()) || goT >= GO_OLD_TIMEOUT) startDisassemble();
+    } else if (goPhase === 'disassemble') {
+      // 每帧最多推进一件，慢慢一个一个掉，绝不一次性全掉光
+      let guard = 1;
+      while (goIdx < goQueue.length && goT >= goNextAt && guard-- > 0) {
+        const it = goQueue[goIdx++];
+        if (it.kind === 'leaf') pushFallingParts({ bs: [], ls: [it.o] }, true);
+        else pushFallingParts({ bs: [it.o], ls: [] }, true, true);
+        goNextAt += goInterval;
+      }
+      if (goIdx >= goQueue.length) { goPhase = 'fall'; goT = 0; }
+    } else if (goPhase === 'fall') {
+      const k = Math.min(1, goT / GO_FALL);
+      goFallAng = k * k * (3 - 2 * k);
+      if (goT >= GO_FALL) { goPhase = 'success'; showWin(); }
+    }
+  }
+  function showWin() {
+    const w = document.getElementById('winScreen');
+    w.style.display = 'flex';
+    setTimeout(function () { if (gameOver) w.classList.add('show'); }, 20);
+  }
+
+  // —— 真·命中判定：只认枝条线段/叶片圆的实际相交，不再用 bbox ——
+  function hitTreeGeom(x, y, radius, obs) {
+    obs = obs || collectObstacles();
+    const r = radius || 0;
+    for (let i = 0; i < obs.segs.length; i++) {
+      const s = obs.segs[i];
+      if (segDist(x, y, s) <= s.r + r) return true;
+    }
+    for (let i = 0; i < obs.circs.length; i++) {
+      const c = obs.circs[i];
+      if (Math.hypot(x - c.x, y - c.y) <= c.r + r) return true;
+    }
+    return false;
+  }
+
+  // —— 受击特效：按攻击类型掉叶/摇枝/颤抖/着火 ——
+  function treePartsNear(x, y, radius) {
+    const bs = [], ls = [];
+    function walk(n) {
+      const mx = (n.x1 + n.x2) / 2, my = (n.y1 + n.y2) / 2;
+      if (Math.hypot(mx - x, my - y) <= radius + Math.hypot(n.x2 - n.x1, n.y2 - n.y1) / 2) bs.push(n);
+      n.children.forEach(walk);
+    }
+    walk(tree.root);
+    leaves.forEach(function (l) { if (Math.hypot(l.x - x, l.y - y) <= radius) ls.push(l); });
+    return { bs: bs, ls: ls };
+  }
+  // 石头砸中：额外生成的绿色树叶粒子缓缓飘落（树上的真叶不受影响）
+  function pushLeafDrift(x, y) {
+    if (leafDrifts.length > 200) return;
+    leafDrifts.push({
+      x: x, y: clampAbove(y, 12),
+      vx: (Math.random() - 0.5) * 30, vy: 12 + Math.random() * 26,
+      rw: 4 + Math.random() * 4, rh: 3 + Math.random() * 3,
+      green: 90 + Math.floor(Math.random() * 70),
+      rot: Math.random() * Math.PI * 2, vr: (Math.random() - 0.5) * 2.4,
+      phase: Math.random() * Math.PI * 2, sway: 14 + Math.random() * 22,
+      life: 0, maxLife: 2.6 + Math.random() * 1.8
+    });
+  }
+  function spawnLeafDrifts(x, y, count, spread) {
+    const sp = spread || 1; // 散布倍数：小钻头从整片树冠飘落大量树叶
+    for (let i = 0; i < count; i++) {
+      pushLeafDrift(x + (Math.random() - 0.5) * 70 * sp,
+                    y + (Math.random() - 0.5) * 46 * sp);
+    }
+  }
+  // 大石头：粒子从它底下真实树叶的位置飘出，而不是从石头自身位置生成
+  function spawnLeafDriftsUnder(x, y, count) {
+    const below = [], any = [];
+    for (let i = 0; i < leaves.length; i++) {
+      const l = leaves[i];
+      if (l.hidden) continue;
+      any.push(l);
+      if (l.y >= y - 12 && l.y <= y + 160 && Math.abs(l.x - x) <= 130) below.push(l);
+    }
+    const pool = below.length ? below : any; // 极端情况用全树叶片兜底
+    for (let i = 0; i < count; i++) {
+      const l = pool[Math.floor(Math.random() * pool.length)];
+      if (!l) break;
+      pushLeafDrift(l.x + (Math.random() - 0.5) * 10,
+                    l.y + (Math.random() - 0.5) * 8);
+    }
+  }
+  function updateAndDrawLeafDrifts(dt) {
+    for (let i = leafDrifts.length - 1; i >= 0; i--) {
+      const d = leafDrifts[i];
+      d.life += dt;
+      if (d.life >= d.maxLife) { leafDrifts.splice(i, 1); continue; }
+      d.vy = Math.min(46, d.vy + 8 * dt); // 缓缓下落，不是自由落体
+      d.x += (d.vx + Math.sin(d.phase + d.life * 2.2) * d.sway) * dt;
+      d.y = clampAbove(d.y + d.vy * dt, 8);
+      d.rot += d.vr * dt;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, (1 - d.life / d.maxLife) * 1.7);
+      ctx.translate(d.x, d.y); ctx.rotate(d.rot);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, d.rw, d.rh, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgb(30,' + d.green + ',50)';
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+  // 导弹/点击/大钻头：真叶（导弹还含枝条）掉到地面，躺几秒消失，隔半秒后缓慢长回
+  function pushFallingParts(parts, noRegrow, allowTrunk) {
+    parts.ls.forEach(function (l) {
+      if (l.hidden) return;
+      l.hidden = true;
+      fallingParts.push({ kind: 'leaf', ref: l,
+        x: l.x, y: l.y, vx: (Math.random() - 0.5) * 60, vy: 20 + Math.random() * 50,
+        rot: l.rot, vr: (Math.random() - 0.5) * 6,
+        rw: l.rw, rh: l.rh, green: l.green,
+        noRegrow: !!noRegrow, phase: 'fall', lie: 0 });
+    });
+    parts.bs.forEach(function (n) {
+      // 常规打击不掉主干链；解体时允许除最粗根枝外的所有枝条脱落
+      if (n.hidden || n === tree.root || (n.isTrunk && !allowTrunk)) return;
+      n.hidden = true;
+      const cx = (n.x1 + n.x2) / 2, cy = (n.y1 + n.y2) / 2;
+      const dx = (n.x2 - n.x1) / 2, dy = (n.y2 - n.y1) / 2;
+      fallingParts.push({ kind: 'branch', ref: n,
+        x: cx, y: cy, dx: dx, dy: dy,
+        vx: (Math.random() - 0.5) * 50, vy: 30 + Math.random() * 40,
+        rot: 0, vr: (Math.random() - 0.5) * 5,
+        width: n.width, isTrunk: n.isTrunk, depth: n.depth,
+        noRegrow: !!noRegrow, phase: 'fall', lie: 0 });
+    });
+  }
+  function dropParts(x, y, radius, withBranches) {
+    const parts = treePartsNear(x, y, radius);
+    if (!withBranches) parts.bs = []; // 点击树：只掉树叶
+    pushFallingParts(parts);
+  }
+  // 大钻头：整棵树所有树叶一起掉光（枝条不掉），之后照常隔一会儿缓慢长回
+  function dropAllLeaves() {
+    pushFallingParts({ bs: [], ls: leaves.slice() });
+  }
+  function spawnTreeFlame(x, y) {
+    if (fireMotes.length > 340) return;
+    fireMotes.push({
+      x: x + (Math.random() - 0.5) * 14, y: y + (Math.random() - 0.5) * 12,
+      vx: (Math.random() - 0.5) * 18, vy: -(45 + Math.random() * 70),
+      g: 10, r: 1.8 + Math.random() * 3.6, // 先快后慢往上飘
+      phase: Math.random() * Math.PI * 2,
+      color: ['#ffd24a', '#ff9e3d', '#ff6a2b', '#ffef9f'][Math.floor(Math.random() * 4)],
+      kind: 'treeFlame', life: 0, maxLife: 0.55 + Math.random() * 0.5
+    });
+  }
+  // 树火强度包络：缓慢蔓延 → 全燃 → 缓慢熄火；每片叶子有固定的着火先后阈值
+  function treeFireLevel() {
+    if (treeFire.t >= treeFire.dur || treeFire.dur <= 0) return 0;
+    const up = Math.min(1, treeFire.t / TREE_FIRE_RAMP);
+    const down = Math.min(1, (treeFire.dur - treeFire.t) / TREE_FIRE_RAMP);
+    return Math.max(0, Math.min(up, down));
+  }
+  function leafFireOn(l, level) {
+    // 从树根一侧向另一侧、由下往上依次着火，阈值固定保证蔓延/熄火都连续
+    return level > 0 && l.fireTh <= level;
+  }
+  function onTreeHit(kind, x, y) {
+    if (kind === 'rock') spawnLeafDrifts(x, y, 8 + Math.floor(Math.random() * 5)); // 小石头：飘落树叶粒子
+    else if (kind === 'boulder') {
+      // 巨石：粒子从它底下的真实树叶位置飘出 + 树枝摇晃
+      spawnLeafDriftsUnder(x, y, 15 + Math.floor(Math.random() * 6));
+      treeSway = { t: 0, dur: 0.9, amp: 7 };
+    }
+    else if (kind === 'drill') {
+      // 小钻头：整树颤抖 + 从整片树冠掉下大量树叶粒子（真叶不动）
+      treeTremor = { t: 0, dur: 0.45, amp: 3.5 };
+      const b = treeBounds();
+      spawnLeafDrifts((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2,
+                      34 + Math.floor(Math.random() * 10), 3.2);
+    }
+    else if (kind === 'bigDrill') {
+      // 大钻头：整棵树用力颤抖 + 树枝摇晃，所有树叶掉光（枝条不掉），过一会儿长出
+      treeTremor = { t: 0, dur: 0.8, amp: 10 };
+      treeSway = { t: 0, dur: 1.2, amp: 9 };
+      dropAllLeaves();
+    }
+    else if (kind === 'missile') dropParts(x, y, 70, true); // 只有导弹：叶和枝都掉地→消失→隔半秒缓慢长回
+    else if (kind === 'break') dropParts(x, y, 70);         // 点击树：只掉树叶
+    else if (kind === 'fire') treeFire = { t: 0, dur: TREE_FIRE_DUR }; // 缓慢蔓延着火/熄火
+  }
+  function updateTreeReactions(dt) {
+    if (treeTremor.t < treeTremor.dur) treeTremor.t += dt;
+    if (treeSway.t < treeSway.dur) treeSway.t += dt;
+    if (treeFire.t < treeFire.dur) {
+      treeFire.t += dt;
+      const level = treeFireLevel();
+      if (level > 0) {
+        let burning = 0;
+        for (let i = 0; i < leaves.length; i++) {
+          const l = leaves[i];
+          if (!l.hidden && leafFireOn(l, level)) {
+            burning++;
+            if (Math.random() < 0.055) spawnTreeFlame(l.x, l.y); // 火焰粒子往上飘
+          }
+        }
+        // 枝条上零星火苗，密度随火势
+        for (let k = 0; k < Math.ceil(level * 2); k++) {
+          const l = leaves[Math.floor(Math.random() * leaves.length)];
+          if (l && leafFireOn(l, level) && Math.random() < 0.5) spawnTreeFlame(l.x, l.y);
+        }
+        void burning;
+      }
+    }
+    // 落地躺几秒 → 直接消失 → 再隔半秒 → 缓慢长回
+    for (let i = fallingParts.length - 1; i >= 0; i--) {
+      const p = fallingParts[i];
+      if (p.phase === 'fall') {
+        p.vy += 420 * dt;
+        p.x += p.vx * dt;
+        p.y = clampAbove(p.y + p.vy * dt, 12);
+        p.rot += p.vr * dt;
+        if (p.y >= aboveY(12) - 0.5) { p.phase = 'lie'; p.lie = 0; }
+      } else {
+        p.lie += dt;
+        if (p.lie >= 2.5) {
+          if (!p.noRegrow && p.ref) regrowQueue.push({ ref: p.ref, wait: 0.5, grow: 0 });
+          fallingParts.splice(i, 1); // noRegrow：真叶永久隐藏，不会长回
+        }
+      }
+    }
+    for (let i = regrowQueue.length - 1; i >= 0; i--) {
+      const r = regrowQueue[i];
+      if (r.wait > 0) { r.wait -= dt; continue; }
+      if (r.grow === 0) { r.ref.hidden = false; r.ref.grow = 0.001; }
+      r.grow = Math.min(1, r.grow + dt / 1.4); // 缓慢“长”出
+      r.ref.grow = r.grow;
+      if (r.grow >= 1) { r.ref.grow = 1; regrowQueue.splice(i, 1); }
+    }
+  }
+  function drawFallingParts() {
+    for (let i = 0; i < fallingParts.length; i++) {
+      const p = fallingParts[i];
+      const a = p.phase === 'lie' ? Math.min(1, (2.5 - p.lie) / 0.4) : 1;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, a * 1.6);
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      if (p.kind === 'leaf') {
+        ctx.beginPath();
+        ctx.ellipse(0, 0, p.rw, p.rh, 0, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgb(30,' + p.green + ',50)';
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(-p.dx, -p.dy); ctx.lineTo(p.dx, p.dy);
+        ctx.lineWidth = p.width; ctx.lineCap = 'round';
+        const t = 1 - p.depth / MAX_DEPTH;
+        ctx.strokeStyle = p.isTrunk ? '#6b451f'
+          : 'rgb(' + Math.floor(110 + t * 40) + ',' +
+                     Math.floor(65 + t * 25) + ',' +
+                     Math.floor(28 + t * 10) + ')';
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+  function spawnHitFx(x, y) {
+    y = clampAbove(y, 30); // 命中特效整体留在地表以上
+    hitFx.push({ type: 'flash', x: x, y: y, life: 0, maxLife: 0.32, r: 14 });
+    hitFx.push({ type: 'ring', x: x, y: y, life: 0, maxLife: 0.45, r: 8 });
+    for (let i = 0; i < 9; i++) {
+      const a = Math.random() * Math.PI * 2, sp = 90 + Math.random() * 190;
+      hitFx.push({
+        type: 'spark', x: x, y: y,
+        vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+        life: 0, maxLife: 0.28 + Math.random() * 0.3,
+        size: 1.5 + Math.random() * 2
+      });
+    }
+  }
+  function updateAndDrawHitFx(dt) {
+    for (let i = hitFx.length - 1; i >= 0; i--) {
+      const f = hitFx[i];
+      f.life += dt;
+      if (f.life >= f.maxLife) { hitFx.splice(i, 1); continue; }
+      const k = f.life / f.maxLife, a = 1 - k;
+      if (f.type === 'flash') {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const r = Math.min(f.r * (1 + k * 5), Math.max(1, groundContact() - f.y));
+        const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, r);
+        g.addColorStop(0, 'rgba(255,220,190,' + (a * 0.95) + ')');
+        g.addColorStop(0.45, 'rgba(255,90,50,' + (a * 0.55) + ')');
+        g.addColorStop(1, 'rgba(255,60,40,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      } else if (f.type === 'ring') {
+        ctx.globalAlpha = a * 0.85;
+        ctx.strokeStyle = '#e8543c';
+        ctx.lineWidth = 2.5 * (1 - k) + 0.5;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, Math.min(f.r + k * 70, Math.max(1, groundContact() - f.y)), 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        f.x += f.vx * dt;
+        f.y = clampAbove(f.y + f.vy * dt, 2);
+        f.vy += 260 * dt;
+        ctx.globalAlpha = a;
+        ctx.strokeStyle = '#ff6a3c';
+        ctx.lineWidth = f.size;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(f.x, f.y);
+        ctx.lineTo(f.x - f.vx * 0.03, f.y - f.vy * 0.03);
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+  // 点击黄色小星星：飞向右上角幸运值条并补充幸运值
+  function collectStar(s) {
+    if (!luckEnabled) return false; // 设定尚未引入，点星星不补幸运值
+    const r = luckBar.getBoundingClientRect();
+    const tx = (r.left + r.width / 2 - viewOffX) / zoom;
+    const ty = (r.top + r.height / 2 - viewOffY) / zoom;
+    starFlights.push({ x: s.x, y: s.y, sx: s.x, sy: s.y, tx: tx, ty: ty,
+                       t: 0, dur: 0.7 + Math.random() * 0.2, size: s.size,
+                       rot: s.rot, spin: 6 + Math.random() * 4 });
+    return true;
+  }
+  function updateAndDrawStarFlights(dt) {
+    for (let i = starFlights.length - 1; i >= 0; i--) {
+      const f = starFlights[i];
+      f.t += dt;
+      const k = Math.min(1, f.t / f.dur);
+      const e = k * k * (3 - 2 * k);
+      f.x = f.sx + (f.tx - f.sx) * e;
+      f.y = f.sy + (f.ty - f.sy) * e - Math.sin(k * Math.PI) * 60;
+      f.rot += f.spin * dt;
+      if (k >= 1) {
+        luck = Math.min(LUCK_MAX, luck + 15);
+        updateHud();
+        hudFlash = 0.36;
+        hud.classList.add('lucky');
+        starFlights.splice(i, 1);
+        continue;
+      }
+      const len = f.size * (1 + 0.3 * Math.sin(f.t * 12));
+      ctx.save();
+      ctx.translate(f.x, f.y);
+      ctx.rotate(f.rot);
+      ctx.globalAlpha = 0.65 + 0.35 * Math.sin(f.t * 16);
+      ctx.strokeStyle = '#ffd24a';
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      ctx.shadowColor = '#ffd24a';
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.moveTo(-len, 0); ctx.lineTo(len, 0);
+      ctx.moveTo(0, -len); ctx.lineTo(0, len);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    canvas.style.width = window.innerWidth + 'px';
+    canvas.style.height = window.innerHeight + 'px';
+    applyZoom();
+    if (started) buildTree(treeSeed);
+  }
+
+  function buildTree(seed) {
+    const rng = makeRng(seed);
+    const groundY = canvas.height * (2 / 3);
+    const trunkLen = Math.min(canvas.width, canvas.height) * 0.21;
+    leaves = [];
+    stars = [];
+    rocks = [];
+    winds = [];
+    shards = [];
+    sparks = [];
+    smokeFields = [];
+    missiles = [];
+    boulders = [];
+    skyBoulders = [];
+    swarmMissiles = [];
+    drillers = [];
+    dirtStones = [];
+    dirtBlasts = [];
+    dirtMotes = [];
+    bigDrills = [];
+    swarmDrills = [];
+    fallingParts = [];
+    leafDrifts = [];
+    regrowQueue = [];
+    treeTremor = { t: 0, dur: 0, amp: 0 };
+    treeSway = { t: 0, dur: 0, amp: 0 };
+    treeFire = { t: 0, dur: 0 };
+    const root = makeBranch(canvas.width / 2, groundY, -Math.PI / 2, trunkLen, MAX_DEPTH, true, rng);
+    tree = { groundY: groundY, root: root };
+    // 地面线以下的静态泥土颗粒（独立 rng，不影响树形）
+    const drng = makeRng(seed ^ 0x5f3a7b);
+    dirtSpecks = [];
+    const n = Math.floor(canvas.width / 26);
+    for (let i = 0; i < n; i++) {
+      dirtSpecks.push({
+        x: drng() * canvas.width,
+        y: groundY + 10 + drng() * Math.max(10, canvas.height - groundY - 20),
+        r: 1.5 + drng() * 4,
+        dark: drng() < 0.6
+      });
+    }
+
+    buildGrass(); // 草按当前缩放范围重新铺一次（与树用同一 seed，缩放不改草形）
+
+    let minX = 1e9, maxX = -1e9, topY = groundY;
+    leaves.forEach(function (l) {
+      if (l.x < minX) minX = l.x;
+      if (l.x > maxX) maxX = l.x;
+      if (l.y < topY) topY = l.y;
+    });
+    if (minX > maxX) { minX = canvas.width / 2 - 40; maxX = canvas.width / 2 + 40; }
+    treeTopX = (minX + maxX) / 2;
+    treeTopY = topY;
+    treeSpan = Math.max(60, maxX - minX);
+
+    // 把枝叶的着火先后阈值归一化到 0.05~0.95，火势强弱与燃烧面积大致线性，
+    // 保证「缓慢蔓延着火 / 缓慢熄火」而不是一瞬间全亮全灭
+    const all = leaves.slice();
+    (function walk(n) { all.push(n); n.children.forEach(walk); })(tree.root);
+    // 按原始阈值排序后的秩重映射：阈值严格均匀分布，火势与燃烧面积近似线性
+    const ordered = all.slice().sort(function (a, b) { return a.fireTh - b.fireTh; });
+    for (let i = 0; i < ordered.length; i++) {
+      ordered[i].fireTh = 0.05 + 0.9 * i / Math.max(1, ordered.length - 1);
+    }
+  }
+
+  function makeBranch(x, y, angle, length, depth, isTrunk, rng) {
+    const x2 = x + Math.cos(angle) * length;
+    const y2 = y + Math.sin(angle) * length;
+    const width = isTrunk ? Math.max(9, depth * 3) : Math.max(1.4, depth * 1.6);
+    const node = { bx1: x, by1: y, bx2: x2, by2: y2, x1: x, y1: y, x2: x2, y2: y2,
+                   ox: 0, oy: 0, vx: 0, vy: 0,
+                   width: width, baseWidth: width, shrink: 0,
+                   depth: depth, isTrunk: isTrunk, children: [], leaf: null,
+                   grow: 1, hidden: false,
+                   fireTh: Math.max(0, Math.min(1,
+                     (canvas.height * (2 / 3) - (y + y2) / 2) / (canvas.height * 0.6) +
+                     ((x + x2) / 2 - canvas.width / 2) / canvas.width * 0.25)) };
+
+    if (depth <= 2) node.leaf = makeLeaf(x2, y2, angle, rng);
+
+    if (depth > 0 && length > 5) {
+      const growCount = depth >= MAX_DEPTH ? 3
+                      : (depth >= 4 ? (rng() > 0.4 ? 2 : 3)
+                      : (rng() > 0.45 ? 2 : 1));
+      for (let i = 0; i < growCount; i++) {
+        let t = (i === growCount - 1) ? 1 : (0.25 + rng() * 0.7);
+        const bx = x + (x2 - x) * t;
+        const by = y + (y2 - y) * t;
+        const spread = 0.4 + rng() * 0.4;
+        const side = (i % 2 === 0) ? 1 : -1;
+        const na = angle + side * spread + (rng() - 0.5) * 0.2;
+        const nl = length * (0.6 + rng() * 0.15);
+        const childIsTrunk = isTrunk && (t > 0.85);
+        const child = makeBranch(bx, by, na, nl, depth - 1, childIsTrunk, rng);
+        child.parent = node;
+        node.children.push(child);
+      }
+    }
+    return node;
+  }
+
+  function makeLeaf(x, y, angle, rng) {
+    const out = [];
+    const count = 1 + Math.floor(rng() * 2);
+    for (let i = 0; i < count; i++) {
+      const lx = x + (rng() - 0.5) * 16;
+      const ly = y + (rng() - 0.5) * 16;
+      const rw0 = 6 + rng() * 5, rh0 = 4 + rng() * 3.5;
+      const leaf = { x: lx, y: ly, bx: lx, by: ly, rw: rw0, rh: rh0,
+                     baseRw: rw0, baseRh: rh0,
+                     ox: 0, oy: 0, vx: 0, vy: 0, shrink: 0,
+                     rot: angle + (rng() - 0.5), green: 90 + Math.floor(rng() * 80),
+                     grow: 1, hidden: false,
+                     fireTh: Math.max(0, Math.min(1,
+                       (canvas.height * (2 / 3) - ly) / (canvas.height * 0.6) +
+                       (lx - canvas.width / 2) / canvas.width * 0.25)) };
+      out.push(leaf);
+      leaves.push(leaf); // 同一对象：位置随闪避实时同步
+    }
+    return out;
+  }
+
+  function spawnStar() {
+    if (leaves.length === 0) return;
+    const p = leaves[Math.floor(Math.random() * leaves.length)];
+    const ang = Math.random() * Math.PI * 2;
+    const speed = 6 + Math.random() * 10;
+    stars.push({
+      x: p.x + (Math.random() - 0.5) * 20,
+      y: clampAbove(p.y + (Math.random() - 0.5) * 20, 20),
+      life: 0, maxLife: 6000 + Math.random() * 4000, size: 4 + Math.random() * 3,
+      rot: Math.random() * Math.PI * 2, spin: (Math.random() - 0.5) * 2.2,
+      vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed - 4,
+      driftPhase: Math.random() * Math.PI * 2, driftAmp: 4 + Math.random() * 8,
+      blinkPhase: Math.random() * Math.PI * 2
+    });
+  }
+
+  const HIT_PAD = 40;     // 判断范围增大：点击点离枝条/叶片这么近就算命中
+  const DODGE_R = 45;     // 以点击点为圆心的判定圆半径（减小一倍/减半）
+
+  // 屏幕坐标 -> 游戏世界坐标（含缩放反变换；黑边区域也能得到合法世界坐标）
+  function canvasPos(e) {
+    const r = canvas.getBoundingClientRect();
+    const sx = (e.clientX - r.left) * canvas.width / r.width;
+    const sy = (e.clientY - r.top) * canvas.height / r.height;
+    return { x: (sx - viewOffX) / zoom, y: (sy - viewOffY) / zoom };
+  }
+
+  // 滑动监测范围只在地面线以上：起点或终点落入泥土区都不算有效滑动
+  // （地面线以下的唯一例外是点击生成钻头，不参与任何滑动特效）
+  canvas.addEventListener('pointerdown', function (e) {
+    if (!started || gameOver) return;
+    const p = canvasPos(e);
+    dirtSwipeStart = null;
+    rubStart = null;
+    if (p.y > tree.groundY) {
+      swipeStart = null;
+      // 地面线以下的唯一例外手势：从下往上滑，召唤巨大钻头
+      dirtSwipeStart = { x: e.clientX, y: e.clientY, t: performance.now() };
+      return;
+    }
+    // 草带（地面线上方一小段）：留给「反复摩擦点火」，不触发横滑/下滑特效
+    if (p.y >= tree.groundY - RUB_BAND) {
+      swipeStart = null;
+      rubStart = { x: e.clientX, dir: 0, dist: 0, reversals: 0,
+                   t: performance.now(), fired: false };
+      return;
+    }
+    swipeStart = { x: e.clientX, y: e.clientY, t: performance.now() };
+  });
+  // 在小草位置反复来回摩擦：累计距离 + 方向反转达到阈值就点燃草
+  canvas.addEventListener('pointermove', function (e) {
+    if (!started || gameOver || !rubStart) return;
+    if (performance.now() - rubStart.t > 4000) { rubStart = null; return; }
+    const p = canvasPos(e);
+    if (p.y < tree.groundY - RUB_BAND - 16 || p.y > tree.groundY + 12) return;
+    const dx = e.clientX - rubStart.x;
+    if (Math.abs(dx) < 1) return;
+    rubStart.x = e.clientX;
+    rubStart.dist += Math.abs(dx);
+    const dir = Math.sign(dx);
+    if (rubStart.dir && dir !== rubStart.dir) rubStart.reversals++;
+    rubStart.dir = dir;
+    if (!rubStart.fired && rubStart.dist > 90 && rubStart.reversals >= 3) {
+      rubStart.fired = true;
+      lastSwipeTime = performance.now();
+      igniteGrass();
+    }
+  });
+  canvas.addEventListener('pointerup', function (e) {
+    if (!started || gameOver) return;
+    if (rubStart) {
+      if (rubStart.fired) lastSwipeTime = performance.now();
+      rubStart = null;
+      return; // 草带摩擦不视作滑动
+    }
+    if (dirtSwipeStart) {
+      const dy = e.clientY - dirtSwipeStart.y, dx = e.clientX - dirtSwipeStart.x;
+      const quick = performance.now() - dirtSwipeStart.t < 900;
+      if (quick && dy < -45 && Math.abs(dy) > Math.abs(dx) * 1.3) {
+        lastSwipeTime = performance.now();
+        spawnBigDriller(canvasPos({ clientX: dirtSwipeStart.x, clientY: dirtSwipeStart.y }).x);
+      }
+      dirtSwipeStart = null;
+      return;
+    }
+    if (!swipeStart) return;
+    const p = canvasPos(e);
+    if (p.y > tree.groundY) { swipeStart = null; return; } // 终点越线也不触发
+    const dx = e.clientX - swipeStart.x, dy = e.clientY - swipeStart.y;
+    const quick = performance.now() - swipeStart.t < 900;
+    if (quick && Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+      lastSwipeTime = performance.now();
+      spawnMissile(dx > 0 ? 1 : -1); // 右滑：从左边来；左滑：从右边来
+    } else if (quick && dy > 45 && Math.abs(dy) > Math.abs(dx) * 1.3) {
+      lastSwipeTime = performance.now();
+      spawnSkyBoulder(p.x); // 从上往下划：从屏幕上方掉下巨石
+    }
+    swipeStart = null;
+  });
+
+  // 玩家点击：地面线以下只交给钻头；其余点击特效的监测范围均在地面线以上
+  canvas.addEventListener('click', function (e) {
+    if (!started || gameOver) return;
+    if (performance.now() - lastSwipeTime < 400) return; // 滑动不视作点击
+    const p = canvasPos(e);
+    const mx = p.x, my = p.y;
+    // 点中黄色小星星：飞向右上角幸运值条并补充幸运值（优先于其它点击）
+    for (let i = stars.length - 1; i >= 0; i--) {
+      const s = stars[i];
+      if (Math.hypot(s.x - mx, s.y - my) <= 18) {
+        if (collectStar(s)) { stars.splice(i, 1); return; }
+        break; // 设定未引入：星星保留，点击照常走其它分支
+      }
+    }
+    if (my > tree.groundY) { spawnDriller(mx, my); return; } // 唯一的地面线以下例外：钻头
+    const b = treeBaseBounds();
+    const outside = mx < b.minX || mx > b.maxX || my < b.minY || my > b.maxY;
+    if (outside) { spawnRock(mx, my); return; }
+    // 先让枝条瞬移躲开，再把「本次闪避的枝干」交给火花做避让
+    const dodged = dodgeBranchAt(mx, my);
+    spawnSparks(mx, my, dodged); // 点击树：在点击位置炸开一团雾状爆炸火花
+  });
+
+  // 树的静态包围盒（基于基准坐标，不受闪避瞬移影响）
+  function treeBaseBounds() {
+    let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+    function walk(n) {
+      minX = Math.min(minX, n.bx1, n.bx2);
+      maxX = Math.max(maxX, n.bx1, n.bx2);
+      minY = Math.min(minY, n.by1, n.by2);
+      maxY = Math.max(maxY, n.by1, n.by2);
+      if (n.leaf) n.leaf.forEach(function (l) {
+        minX = Math.min(minX, l.bx - 8); maxX = Math.max(maxX, l.bx + 8);
+        minY = Math.min(minY, l.by - 6); maxY = Math.max(maxY, l.by + 6);
+      });
+      n.children.forEach(walk);
+    }
+    walk(tree.root);
+    if (minX > maxX) { minX = canvas.width / 2 - 40; maxX = canvas.width / 2 + 40; }
+    return { minX: minX, maxX: maxX, minY: minY, maxY: maxY };
+  }
+
+  // 点到树 bbox 内：以点击点为圆心、DODGE_R 为半径作圆。
+  // 枝干线段落在圆内或与圆相交（点到线段最短距离 <= R）就闪避；
+  // 叶心落在圆内就闪避。每根枝条/每片叶子各自独立瞬移，
+  // 子枝、父枝一律不跟着动。
+  function dodgeBranchAt(px, py) {
+    // 幸运耗尽：只有点击真的落在枝条/叶片上才算被打，bbox 内空隙不算
+    if (!tryDodge(10)) {
+      if (hitTreeGeom(px, py, 8)) takeHit(px, py, 12, 'break');
+      return [];
+    }
+    const amp = 27 + Math.random() * 10; // 移动距离（已缩小一半）
+    const dodged = [];
+
+    (function scan(n) {
+      // —— 枝干：线段与圆相交或在圆内 ——
+      const d = segDist(px, py, n);
+      if (d <= DODGE_R + n.width / 2) {
+        // 方向：取枝条上离点击点最近的点 C，C - 点击点 = 背离点击方向
+        const dx = n.x2 - n.x1, dy = n.y2 - n.y1;
+        const len2 = dx * dx + dy * dy;
+        let t = len2 > 0 ? ((px - n.x1) * dx + (py - n.y1) * dy) / len2 : 0;
+        t = Math.max(0, Math.min(1, t));
+        const cx = n.x1 + dx * t, cy = n.y1 + dy * t;
+        let ux = cx - px, uy = cy - py;
+        let m = Math.hypot(ux, uy);
+        if (m < 0.001) { ux = -dy; uy = dx; m = Math.hypot(ux, uy) || 1; }
+        ux /= m; uy /= m;
+        const f = 1 - 0.5 * Math.min(1, d / DODGE_R); // 近的多躲、远的少躲
+        n.ox = ux * amp * f; n.oy = uy * amp * f;
+        n.vx = 0; n.vy = 0;
+        n.shrink = f;
+        dodged.push(n);
+      }
+
+      // —— 树叶：叶心在圆内才闪避，独立于所属枝条 ——
+      if (n.leaf) n.leaf.forEach(function (l) {
+        const ddx = l.bx - px, ddy = l.by - py;
+        const ld = Math.hypot(ddx, ddy);
+        if (ld > DODGE_R) return;
+        let ux = ddx, uy = ddy;
+        if (ld < 0.001) {
+          const a = Math.random() * Math.PI * 2;
+          ux = Math.cos(a); uy = Math.sin(a);
+        } else { ux /= ld; uy /= ld; }
+        const f = 1 - 0.5 * (ld / DODGE_R);
+        l.ox = ux * amp * f; l.oy = uy * amp * f;
+        l.vx = 0; l.vy = 0;
+        l.shrink = f;
+      });
+
+      n.children.forEach(scan); // 仅遍历判定，不传播闪避
+    })(tree.root);
+    return dodged;
+  }
+
+  // 每帧更新枝条躲闪偏移：弹簧回弹 + 阻尼
+  function updateDodge(dt) {
+    const k = 14, damp = 2.5; // 回弹速度缩小一半（时间尺度加倍，阻尼比不变）
+    function walk(n) {
+      n.vx += -k * n.ox * dt;
+      n.vy += -k * n.oy * dt;
+      n.vx -= n.vx * damp * dt;
+      n.vy -= n.vy * damp * dt;
+      n.ox += n.vx * dt;
+      n.oy += n.vy * dt;
+      if (Math.abs(n.ox) < 0.05 && Math.abs(n.vx) < 0.25) { n.ox = 0; n.vx = 0; }
+      if (Math.abs(n.oy) < 0.05 && Math.abs(n.vy) < 0.25) { n.oy = 0; n.vy = 0; }
+      // 收缩量也做弹簧回弹到 0（同步放慢一半）
+      if (n.shrink > 0.001) {
+        n.shrink += -n.shrink * 3 * dt;
+        if (n.shrink < 0.01) n.shrink = 0;
+      }
+      // 基础坐标 + 偏移 = 实际绘制坐标
+      n.x1 = n.bx1 + n.ox; n.y1 = n.by1 + n.oy;
+      n.x2 = n.bx2 + n.ox; n.y2 = n.by2 + n.oy;
+      // 闪避时树枝变细（最多缩到原来的 45%）
+      n.width = n.baseWidth * (1 - 0.55 * n.shrink);
+      if (n.leaf) {
+        n.leaf.forEach(function (l) {
+          // 叶子自身偏移也是瞬移 + 弹簧回弹（同一套慢速参数）
+          l.vx += -k * l.ox * dt;
+          l.vy += -k * l.oy * dt;
+          l.vx -= l.vx * damp * dt;
+          l.vy -= l.vy * damp * dt;
+          l.ox += l.vx * dt;
+          l.oy += l.vy * dt;
+          if (Math.abs(l.ox) < 0.05 && Math.abs(l.vx) < 0.25) { l.ox = 0; l.vx = 0; }
+          if (Math.abs(l.oy) < 0.05 && Math.abs(l.vy) < 0.25) { l.oy = 0; l.vy = 0; }
+          if (l.shrink > 0.001) {
+            l.shrink += -l.shrink * 3 * dt;
+            if (l.shrink < 0.01) l.shrink = 0;
+          }
+          // 叶子完全独立：基准坐标 + 自身闪避偏移（不随父/子枝联动）
+          l.x = l.bx + l.ox;
+          l.y = l.by + l.oy;
+          // 闪避时树叶缩小（最多缩到原来的 45%）
+          const sc = 1 - 0.55 * l.shrink;
+          l.rw = l.baseRw * sc;
+          l.rh = l.baseRh * sc;
+        });
+      }
+      n.children.forEach(walk);
+    }
+    walk(tree.root);
+  }
+
+  function hitsTree(px, py) {
+    const pad = HIT_PAD;
+    let hit = false;
+    function walk(n) {
+      if (hit) return;
+      if (segDist(px, py, n) <= n.width / 2 + pad) { hit = true; return; }
+      n.children.forEach(walk);
+    }
+    walk(tree.root);
+    if (hit) return true;
+    for (let i = 0; i < leaves.length; i++) {
+      const l = leaves[i];
+      if (Math.hypot(px - l.x, py - l.y) <= 10 + pad) return true;
+    }
+    return false;
+  }
+
+  const GRAVITY = 500;
+
+  // 估算树冠的包围范围（用于碰撞预测）
+  function treeBounds() {
+    let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+    function walk(n) {
+      if (n.x1 < minX) minX = n.x1;
+      if (n.x2 > maxX) maxX = n.x2;
+      if (n.y1 < minY) minY = n.y1;
+      if (n.y2 > maxY) maxY = n.y2;
+      n.children.forEach(walk);
+    }
+    walk(tree.root);
+    leaves.forEach(function (l) {
+      if (l.x - 8 < minX) minX = l.x - 8;
+      if (l.x + 8 > maxX) maxX = l.x + 8;
+      if (l.y - 6 < minY) minY = l.y - 6;
+      if (l.y + 6 > maxY) maxY = l.y + 6;
+    });
+    if (minX > maxX) { minX = canvas.width / 2 - 40; maxX = canvas.width / 2 + 40; }
+    return { minX: minX, maxX: maxX, minY: minY, maxY: maxY };
+  }
+
+  // 收集树的所有“碰撞段”（枝条线段，带半宽）与叶片圆，用于精确预测
+  function collectObstacles() {
+    const segs = [], circs = [];
+    function walk(n) {
+      if (!n.hidden) segs.push({ x1: n.x1, y1: n.y1, x2: n.x2, y2: n.y2, r: n.width / 2 });
+      n.children.forEach(walk);
+    }
+    walk(tree.root);
+    // 已掉落的叶片不算障碍：命中判定只认当前真的还在树上的枝叶
+    leaves.forEach(function (l) { if (!l.hidden) circs.push({ x: l.x, y: l.y, r: 8 }); });
+    return { segs: segs, circs: circs };
+  }
+
+  // 点到线段的最短距离
+  function segDist(px, py, s) {
+    const dx = s.x2 - s.x1, dy = s.y2 - s.y1;
+    const len2 = dx * dx + dy * dy;
+    let t = len2 > 0 ? ((px - s.x1) * dx + (py - s.y1) * dy) / len2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    const cx = s.x1 + dx * t, cy = s.y1 + dy * t;
+    return Math.hypot(px - cx, py - cy);
+  }
+
+  // 精确预测：石头沿当前轨迹（含已被引偏的水平速度）在未来是否会碰到树
+  function willHitTreePrecise(rk, obs, radius) {
+    const steps = 45, dtStep = 0.02;
+    let x = rk.x, y = rk.y, vx = rk.vx, vy = rk.vy;
+    for (let i = 0; i < steps; i++) {
+      vy += GRAVITY * dtStep;
+      x += vx * dtStep;
+      y += vy * dtStep;
+      if (y >= groundContact()) break;
+      // 与枝条相交？
+      for (let j = 0; j < obs.segs.length; j++) {
+        if (segDist(x, y, obs.segs[j]) <= obs.segs[j].r + radius) return true;
+      }
+      // 与叶片相交？
+      for (let j = 0; j < obs.circs.length; j++) {
+        const c = obs.circs[j];
+        if (Math.hypot(x - c.x, y - c.y) <= c.r + radius) return true;
+      }
+    }
+    return false;
+  }
+
+  // 只预测石头“前方一小段距离”的轨迹，若这一小段会碰到树冠就返回 true
+  function predictHitAhead(rk, obs, radius) {
+    const steps = 11, dtStep = 0.018; // 更短的预测窗口：只看眼前一小段（距离减半）
+    let x = rk.x, y = rk.y, vx = rk.vx, vy = rk.vy;
+    for (let i = 0; i < steps; i++) {
+      vy += GRAVITY * dtStep;
+      x += vx * dtStep;
+      y += vy * dtStep;
+      if (y >= groundContact()) break;
+      for (let j = 0; j < obs.segs.length; j++) {
+        if (segDist(x, y, obs.segs[j]) <= obs.segs[j].r + radius) return true;
+      }
+      for (let j = 0; j < obs.circs.length; j++) {
+        const c = obs.circs[j];
+        if (Math.hypot(x - c.x, y - c.y) <= c.r + radius) return true;
+      }
+    }
+    return false;
+  }
+
+  function spawnRock(x, y, opts) {
+    const size = 8 + Math.random() * 4; // 缩小：约一块多叶子大小
+    y = clampAbove(y, size * 1.12 + 2); // 特效仅限地表以上
+    const verts = [];
+    const n = 7;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const rr = size * (0.65 + Math.random() * 0.45);
+      verts.push({ x: Math.cos(a) * rr, y: Math.sin(a) * rr });
+    }
+    rocks.push({
+      x: x, y: y,
+      vx: (opts && opts.vx !== undefined) ? opts.vx : 0,
+      vy: (opts && opts.vy !== undefined) ? opts.vy : (60 + Math.random() * 30),
+      verts: verts, size: size, rot: Math.random() * Math.PI * 2,
+      spin: (Math.random() - 0.5) * 2,
+      state: 'fall', // fall -> blown -> (dead) / landed
+      dir: 0,
+      checked: false,
+      blowTimes: 0,
+      blowCd: 0,
+      blowVx: 0,
+      blowCost: (opts && opts.blowCost !== undefined) ? opts.blowCost : 8
+    });
+  }
+
+  // 计算把石头吹出树冠所需的水平速度（保证吹走后不再碰树）
+  function computeBlow(rock) {
+    const treeB = treeBounds();
+    const centerX = canvas.width / 2;
+    const half = treeSpan / 2;
+    // 选择把石头吹离树冠中心的方向
+    let dir = (rock.x >= centerX) ? 1 : -1;
+    // 需要横向移动的距离：吹到树冠外侧再留安全余量
+    const targetX = dir > 0 ? (treeB.maxX + rock.size + 90) : (treeB.minX - rock.size - 90);
+    const dx = Math.abs(targetX - rock.x);
+    // 从当前高度落到树底的时间
+    const fallDist = Math.max(1, groundContact() - rock.y);
+    const t = Math.sqrt(Math.max(0.0001, 2 * fallDist / GRAVITY));
+    const speed = Math.max(120, dx / (t * 0.6)) * 1.47; // 力度减小三分之一，仍吹离树冠
+    rock.dir = dir;
+    rock.blowVx = dir * speed;
+    return dir;
+  }
+
+  function spawnWind(rock) {
+    const fromLeft = rock.dir === 1; // 风从左往右吹，风线出现在左侧
+    const n = 5 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < n; i++) {
+      const offX = (fromLeft ? -1 : 1) * (rock.size + 10 + Math.random() * 140);
+      const offY = (Math.random() - 0.5) * rock.size * 3;
+      const len = 50 + Math.random() * 80;
+      winds.push({
+        x: rock.x + offX, y: clampAbove(rock.y + offY, 14), len: len,
+        dir: rock.dir, life: 0, maxLife: 0.5 + Math.random() * 0.35,
+        phase: Math.random() * Math.PI * 2, drift: 300 + Math.random() * 200
+      });
+    }
+  }
+
+  function spawnShatter(x, y) {
+    y = clampAbove(y, 2); // 碎裂点贴着地表接触线
+    const n = 7 + Math.floor(Math.random() * 5);
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 40 + Math.random() * 90;
+      const sz = 2 + Math.random() * 3.5;
+      const verts = [];
+      const m = 4 + Math.floor(Math.random() * 2);
+      for (let j = 0; j < m; j++) {
+        const aa = (j / m) * Math.PI * 2;
+        const rr = sz * (0.6 + Math.random() * 0.5);
+        verts.push({ x: Math.cos(aa) * rr, y: Math.sin(aa) * rr });
+      }
+      shards.push({
+        x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 30,
+        verts: verts, rot: Math.random() * Math.PI * 2,
+        spin: (Math.random() - 0.5) * 6, life: 0,
+        maxLife: 0.7 + Math.random() * 0.5
+      });
+    }
+  }
+
+  // 在点击位置炸开「一团雾状爆炸火花」：
+  // 中心一闪 + 平滑向外扩散的柔边雾团 + 少量发光火星。烟雾本身自由扩散，不被任何力推走。
+  // dodged 为本次闪避的枝干节点：由「烟雾排斥场」让这些枝干躲开烟雾。
+  function spawnSparks(x, y, dodged) {
+    y = clampAbove(y, 40); // 雾团/闪光膨胀后也不越过地表
+    // 中心一闪（寿命缩短）
+    sparks.push({
+      type: 'flash', x: x, y: y, life: 0, maxLife: 0.12,
+      r: 7 + Math.random() * 5, rad: 0
+    });
+    // 雾状主体：低透明度、柔边、平滑膨胀的团絮（寿命缩短）
+    const nm = 16 + Math.floor(Math.random() * 6);
+    for (let i = 0; i < nm; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 30 + Math.random() * 95;
+      sparks.push({
+        type: 'mist', x: x, y: y,
+        vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 18,
+        life: 0, maxLife: 0.3 + Math.random() * 0.2,
+        r0: 3 + Math.random() * 4, grow: 8 + Math.random() * 10,
+        warm: Math.random() < 0.45, wobble: Math.random() * Math.PI * 2,
+        rad: 0
+      });
+    }
+    // 火花点缀：暖色发光短线（寿命缩短）
+    const colors = ['#fff3c4', '#ffd24a', '#ff9e3d', '#ff6a2b', '#fff'];
+    const ns = 9 + Math.floor(Math.random() * 5);
+    for (let i = 0; i < ns; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 70 + Math.random() * 150;
+      sparks.push({
+        type: 'spark', x: x, y: y,
+        vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 20,
+        life: 0, maxLife: 0.18 + Math.random() * 0.22,
+        size: 1 + Math.random() * 1.6,
+        color: colors[Math.floor(Math.random() * colors.length)], rad: 0
+      });
+    }
+    // 烟雾排斥场：半径平滑先扩后收，期间把「闪避的枝干」推离烟雾区域
+    // 枝干躲烟雾也算一次躲避，幸运耗尽就不再推开
+    if (tryDodge(6)) {
+      smokeFields.push({
+        x: x, y: clampAbove(y, 46), life: 0, maxLife: 0.45,
+        maxRad: 42, rad: 0, dodged: dodged || []
+      });
+    }
+  }
+
+  // 树枝躲避烟雾：排斥场每帧平滑改变半径，只对本次闪避的枝干生效；
+  // 枝条沿「烟雾中心 -> 枝条最近点」方向被推出场外，位移随半径连续变化（不瞬移）。
+  function applySmokeRepel(dt) {
+    for (let i = smokeFields.length - 1; i >= 0; i--) {
+      const f = smokeFields[i];
+      f.life += dt;
+      if (f.life >= f.maxLife) { smokeFields.splice(i, 1); continue; }
+      const k = f.life / f.maxLife;
+      f.rad = f.maxRad * Math.sin(k * Math.PI); // 平滑涨落，烟雾散尽场也消失
+      if (f.rad <= 0) continue;
+      for (let j = 0; j < f.dodged.length; j++) {
+        const n = f.dodged[j];
+        const d = segDist(f.x, f.y, n);
+        const safe = f.rad + n.width / 2 + 4;
+        if (d >= safe) continue;
+        const dx = n.x2 - n.x1, dy = n.y2 - n.y1;
+        const len2 = dx * dx + dy * dy;
+        let t = len2 > 0 ? ((f.x - n.x1) * dx + (f.y - n.y1) * dy) / len2 : 0;
+        t = Math.max(0, Math.min(1, t));
+        const cx = n.x1 + dx * t, cy = n.y1 + dy * t;
+        let ux = cx - f.x, uy = cy - f.y; // 背离烟雾中心
+        let m = Math.hypot(ux, uy);
+        if (m < 0.001) { ux = -dy; uy = dx; m = Math.hypot(ux, uy) || 1; }
+        ux /= m; uy /= m;
+        const push = safe - d;
+        n.ox += ux * push; n.oy += uy * push;
+        n.vx = 0; n.vy = 0; // 避免与回弹弹簧对抗产生抖动
+        // 当帧同步实际坐标
+        n.x1 = n.bx1 + n.ox; n.y1 = n.by1 + n.oy;
+        n.x2 = n.bx2 + n.ox; n.y2 = n.by2 + n.oy;
+      }
+    }
+  }
+
+  // —— 左右滑动：从对应方向飘来一枚导弹 ——
+  function spawnMissile(dir) {
+    const b = treeBounds();
+    const vb = viewBounds();
+    const y = clampAbove(b.minY + 20 + Math.random() * Math.max(10, b.maxY - b.minY - 40), 30);
+    missiles.push({
+      x: dir > 0 ? vb.minX - 60 : vb.maxX + 60,
+      y: y, baseY: y, dir: dir,
+      vx: dir * (105 + Math.random() * 35), // 慢慢飘过来
+      phase: Math.random() * Math.PI * 2,
+      state: 'fly', vy: 0, rot: 0, spin: 0, squash: 1,
+      triggered: false, life: 0, hitY: 0
+    });
+  }
+
+  // 导弹靠近树冠（前端距边缘 <= 38）时提前召唤巨石；导弹全程匀速，不顿一下
+  function missileNearTree(m, b) {
+    if (m.state !== 'fly' || m.triggered) return false;
+    if (m.y < b.minY - 25 || m.y > b.maxY + 25) return false;
+    const front = m.x + m.dir * 22;
+    const dist = m.dir > 0 ? (b.minX - front) : (front - b.maxX);
+    return dist > 0 && dist <= 38;
+  }
+
+  // 巨石提前砸下：按自身下落耗时预判导弹届时位置来定点，
+  // 起飞更快，导弹保持原速飞过去正好被砸中；落点仍强制夹在树冠之外
+  function spawnBoulder(m) {
+    if (!tryDodge(12)) { m.triggered = true; m.noBlock = true; return; } // 幸运耗尽：巨石不出现，导弹直取树冠
+    const b = treeBounds();
+    const size = 30 + Math.random() * 10;
+    const margin = 40; // 覆盖枝条闪避瞬移幅度 + 枝干半宽
+    const vy0 = 1900 + Math.random() * 400;
+    // 巨石从 -(size+20) 落到导弹当前高度所需时间（含重力加速）
+    const dist = m.y + size + 20;
+    const t = (-vy0 + Math.sqrt(vy0 * vy0 + 2 * GRAVITY * 0.6 * dist)) / (GRAVITY * 0.6);
+    const target = m.x + m.vx * t; // 提前量：预判导弹匀速前进后的位置
+    let x;
+    if (m.dir > 0) x = Math.min(target, b.minX - size - margin);
+    else x = Math.max(target, b.maxX + size + margin);
+    const verts = [], n = 9;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const rr = size * (0.72 + Math.random() * 0.32);
+      verts.push({ x: Math.cos(a) * rr, y: Math.sin(a) * rr });
+    }
+    boulders.push({
+      x: x, y: -size - 20, vy: vy0,
+      vx: 0, verts: verts, size: size, rot: Math.random() * Math.PI * 2,
+      spin: (Math.random() - 0.5) * 3, state: 'fall', target: m, rollLife: 0
+    });
+    m.triggered = true; // 不再改 m.vx：导弹不减速、不顿挫
+  }
+
+  // 硬保证：巨石任何时刻都不与枝条/叶片相交（极端情况向外挪开）
+  function ensureBoulderClear(bd, obs) {
+    const cx = canvas.width / 2;
+    for (let j = 0; j < obs.segs.length; j++) {
+      const s = obs.segs[j];
+      if (segDist(bd.x, bd.y, s) <= s.r + bd.size * 0.75) {
+        bd.x += (bd.x >= cx ? 1 : -1) * 16; return;
+      }
+    }
+    for (let j = 0; j < obs.circs.length; j++) {
+      const c = obs.circs[j];
+      if (Math.hypot(bd.x - c.x, bd.y - c.y) <= c.r + bd.size * 0.75) {
+        bd.x += (bd.x >= cx ? 1 : -1) * 16; return;
+      }
+    }
+  }
+
+  // —— 上往下划：从屏幕上方掉下一块巨石，对准树冠落下（下落放慢） ——
+  function spawnSkyBoulder(swipeX) {
+    const b = treeBounds();
+    const vb = viewBounds();
+    const size = 38 + Math.random() * 12;
+    // 落点横向夹进树冠范围，保证「快要碰到树」会触发群体导弹
+    const x = Math.max(b.minX + 12, Math.min(b.maxX - 12, swipeX));
+    const verts = [], n = 9;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const rr = size * (0.72 + Math.random() * 0.32);
+      verts.push({ x: Math.cos(a) * rr, y: Math.sin(a) * rr });
+    }
+    skyBoulders.push({
+      x: x, y: vb.minY - size - 220, vy: 300 + Math.random() * 120,
+      verts: verts, size: size, rot: Math.random() * Math.PI * 2,
+      spin: (Math.random() - 0.5) * 2, state: 'fall',
+      tArrive: 0.19 + Math.random() * 0.04
+    });
+  }
+
+  // 巨石快要碰到树：左右两侧同时快速飞来很多导弹，全部打到巨石表面后一起爆炸。
+  // 关键：触发时完全不改巨石速度/加速度，下落始终连续，不会顿一下。
+  function spawnSwarm(bd) {
+    if (bd.swarmTried) return;
+    bd.swarmTried = true;
+    if (!tryDodge(14)) { bd.noBlock = true; return; } // 幸运耗尽：群体导弹不来，巨石砸树
+    bd.state = 'held'; // 仅标记状态，vy 与重力加速度保持原样
+    const vb = viewBounds();
+    const tArrive = bd.tArrive; // 全体同一时刻抵达巨石
+    const perSide = 4 + Math.floor(Math.random() * 3); // 缩减 1/3：每侧 4~6 枚
+    [1, -1].forEach(function (dir) { // dir=1 从左侧来，dir=-1 从右侧来
+      for (let i = 0; i < perSide; i++) {
+        // 每枚导弹瞄准巨石表面不同的点（撞击点绕巨石一圈）
+        const ang = Math.PI * (i / (perSide - 1)) * 0.8 + (dir > 0 ? -Math.PI * 0.4 : Math.PI * 0.6);
+        const ox = Math.cos(ang) * bd.size * 0.72;
+        const oy = Math.sin(ang) * bd.size * 0.72;
+        const y0 = clampAbove(bd.y + oy + (Math.random() - 0.5) * 10, 24);
+        const x0 = dir > 0 ? vb.minX - 40 : vb.maxX + 40;
+        // 预判巨石在抵达时刻的连续下落位移（含重力加速度）
+        const drop = bd.vy * tArrive + 0.5 * SKY_G * tArrive * tArrive;
+        const tx = bd.x + ox, ty = clampAbove(bd.y + oy + drop, 24);
+        swarmMissiles.push({
+          x: x0, y: y0, dir: dir, state: 'fly',
+          vx: (tx - x0) / tArrive, vy: (ty - y0) / tArrive,
+          t: 0, arrive: tArrive, squash: 1, rot: 0,
+          ox: ox, oy: oy, bd: bd // 命中点跟随巨石，确保打在巨石上
+        });
+      }
+    });
+  }
+
+  // 撞击爆炸：橙金闪光 + 发光火星 + 灰色碎片（全部留在地表以上）
+  function spawnBlast(x, y) {
+    y = clampAbove(y, 30);
+    sparks.push({ type: 'flash', x: x, y: y, life: 0, maxLife: 0.18, r: 8, rad: 0 });
+    const colors = ['#fff3c4', '#ffd24a', '#ff9e3d', '#ff6a2b', '#fff'];
+    for (let i = 0; i < 10; i++) {
+      const a = Math.random() * Math.PI * 2, sp = 90 + Math.random() * 180;
+      sparks.push({
+        type: 'spark', x: x, y: y,
+        vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+        life: 0, maxLife: 0.2 + Math.random() * 0.25,
+        size: 1 + Math.random() * 1.6,
+        color: colors[Math.floor(Math.random() * colors.length)], rad: 0
+      });
+    }
+    spawnShatter(x, y);
+  }
+
+  // 巨石炸碎成很多个「点击生成那种」小石块：向上初速度 + 少量随机左右水平速度
+  function shatterSkyBoulder(bd) {
+    const count = 11 + Math.floor(Math.random() * 4); // 缩减 1/3：11~14 块
+    for (let i = 0; i < count; i++) {
+      const ox = (Math.random() - 0.5) * bd.size * 1.5;
+      const oy = (Math.random() - 0.5) * bd.size * 0.9;
+      spawnRock(bd.x + ox, bd.y + oy, {
+        vx: (Math.random() < 0.5 ? -1 : 1) * (25 + Math.random() * 85),
+        vy: -(200 + Math.random() * 240),
+        blowCost: 0 // 同一次化解的余波，不再重复消耗幸运值
+      });
+    }
+    spawnBlast(bd.x, bd.y);
+  }
+
+  // —— 点击泥土：三角形钻头「走一点转一点」式蛇形钻向树根（不留下任何痕迹） ——
+  // 不用解析函数路径：每帧先转一点点、再沿当前朝向走一小步，纯增量动画驱动
+  function spawnDriller(x, y) {
+    const tx = canvas.width / 2, ty = tree.groundY + 14;
+    const dx = tx - x, dy = ty - y;
+    const dist = Math.max(1, Math.hypot(dx, dy));
+    const baseAng = Math.atan2(dy, dx);
+    drillers.push({
+      sx: x, sy: y, x: x, y: y,
+      ux: dx / dist, uy: dy / dist, dist: dist,
+      baseAng: baseAng, ang: baseAng,      // 当前朝向，每帧只改变一点点
+      turnDir: Math.random() < 0.5 ? -1 : 1,
+      turnRate: 0.425 + Math.random() * 0.15, // 与摆幅同步减半，往复节奏保持不变
+      speed: 38 + Math.random() * 12,       // 走一小步
+      proj: 0, p: 0, moteTimer: 0, digPhase: Math.random() * 8,
+      stoneSpawned: false, state: 'drill'
+    });
+  }
+
+  // —— 泥土区从下往上滑：底部冒出巨大钻头，条纹等比放大 ——
+  function spawnBigDriller(x) {
+    const vb = viewBounds();
+    const y = Math.min(vb.maxY, tree.groundY + (vb.maxY - tree.groundY) * 0.98);
+    const tx = canvas.width / 2, ty = tree.groundY + 14;
+    bigDrills.push({
+      x: x, y: y, heading: Math.atan2(ty - y, tx - x),
+      speed: 78 + Math.random() * 18,
+      scale: 7, digPhase: Math.random() * 8,
+      moteTimer: 0, swarmed: false, state: 'drill'
+    });
+  }
+
+  // 大钻头即将碰到树：左右两侧同时涌来很多小钻头，同一时刻抵达并炸掉它
+  function spawnSwarmDrills(big, vb) {
+    if (!tryDodge(14)) { big.swarmed = true; big.noSwarm = true; return; } // 幸运耗尽：没拦住
+    const t = 0.55 + Math.random() * 0.15; // 统一抵达时间
+    const perSide = 4 + Math.floor(Math.random() * 3); // 每侧 4~6 枚
+    for (let side = 0; side < 2; side++) {
+      const sign = side === 0 ? -1 : 1;
+      for (let i = 0; i < perSide; i++) {
+        const sx = sign < 0 ? vb.minX - 20 : vb.maxX + 20;
+        const sy = big.y + (i - (perSide - 1) / 2) * 26 + (Math.random() - 0.5) * 12;
+        const tx = big.x + (Math.random() - 0.5) * big.scale * 18;
+        const ty = big.y + (Math.random() - 0.5) * big.scale * 12;
+        const vx = (tx - sx) / t, vy = (ty - sy) / t;
+        swarmDrills.push({
+          x: sx, y: sy, vx: vx, vy: vy,
+          heading: Math.atan2(vy, vx),
+          digPhase: Math.random() * 8, t: 0, arrive: t,
+          scale: 1, owner: big, state: 'fly'
+        });
+      }
+    }
+    big.swarmed = true;
+  }
+
+  // 统一的钻头绘制：灰/深灰交替条纹，随 scale 等比放大（含条纹）
+  function drawDrillShape(d, scale) {
+    ctx.save();
+    ctx.translate(d.x, d.y);
+    ctx.rotate(d.heading !== undefined ? d.heading : d.ang);
+    ctx.save();
+    ctx.scale(scale, scale);
+    ctx.beginPath();
+    ctx.moveTo(14, 0); ctx.lineTo(-10, -8); ctx.lineTo(-10, 8); // 纯三角形
+    ctx.closePath();
+    ctx.fillStyle = '#b6bcc2'; ctx.fill();
+    ctx.save();
+    ctx.clip();
+    const tilt = 8;
+    const cA = '#8a9198', cB = '#454b52'; // 灰色 / 深灰色，交替
+    function band(lx, color) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(lx, -12); ctx.lineTo(lx + 4, -12);
+      ctx.lineTo(lx + 4 - tilt, 12); ctx.lineTo(lx - tilt, 12);
+      ctx.closePath(); ctx.fill();
+    }
+    for (let s = 0; s < 5; s++) {
+      const lx = 22 - d.digPhase - s * 8; // 从尖端往底部滚动
+      band(lx, cA);
+      band(lx - 4, cB); // 相邻 4px：灰与深灰等宽交替铺满表面
+    }
+    ctx.restore();
+    ctx.beginPath();
+    ctx.moveTo(14, 0); ctx.lineTo(-10, -8); ctx.lineTo(-10, 8);
+    ctx.closePath();
+    ctx.strokeStyle = '#6f767d'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.restore();
+    ctx.restore();
+  }
+
+  // 钻头前方突然出现一块灰色不规则石头，短引信后爆炸
+  function spawnDirtStone(d) {
+    const x = d.x + Math.cos(d.ang) * 38, y = Math.max(tree.groundY + 10, d.y + Math.sin(d.ang) * 38);
+    const size = 8 + Math.random() * 4; // 与点击生成的小石块同尺寸
+    const verts = [], n = 7;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const rr = size * (0.68 + Math.random() * 0.42);
+      verts.push({ x: Math.cos(a) * rr, y: Math.sin(a) * rr });
+    }
+    dirtStones.push({
+      x: x, y: y, verts: verts, size: size,
+      rot: Math.random() * Math.PI * 2, spin: (Math.random() - 0.5) * 1.5,
+      life: 0, fuse: 0.26 + Math.random() * 0.12,
+      owner: d // 只有生成这块石头的钻头会被炸掉
+    });
+    d.stoneSpawned = true;
+  }
+
+  // 泥土爆炸：橙金闪光 + 发光火星 + 灰色碎片，全部只在泥土层绘制
+  function explodeDirtStone(st, scale) {
+    const k = scale || 1;
+    dirtBlasts.push({
+      type: 'flash', x: st.x, y: st.y, life: 0, maxLife: 0.22 * Math.min(2, k),
+      r: (7 + Math.random() * 4) * k, rad: 0
+    });
+    const colors = ['#fff3c4', '#ffd24a', '#ff9e3d', '#ff6a2b', '#fff'];
+    for (let i = 0; i < 12 * k; i++) {
+      const a = Math.random() * Math.PI * 2, sp = (70 + Math.random() * 150) * Math.sqrt(k);
+      dirtBlasts.push({
+        type: 'spark', x: st.x, y: st.y,
+        vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+        life: 0, maxLife: 0.25 + Math.random() * 0.3,
+        size: (1 + Math.random() * 1.5) * Math.sqrt(k),
+        color: colors[Math.floor(Math.random() * colors.length)]
+      });
+    }
+    for (let i = 0; i < 10 * k; i++) {
+      const a = Math.random() * Math.PI * 2, sp = (45 + Math.random() * 100) * Math.sqrt(k);
+      const sz = (2 + Math.random() * 3) * Math.sqrt(k);
+      const verts = [], m = 4;
+      for (let j = 0; j < m; j++) {
+        const aa = (j / m) * Math.PI * 2;
+        verts.push({ x: Math.cos(aa) * sz, y: Math.sin(aa) * sz });
+      }
+      dirtBlasts.push({
+        type: 'shard', x: st.x, y: st.y, verts: verts,
+        vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+        rot: Math.random() * Math.PI * 2, spin: (Math.random() - 0.5) * 6,
+        life: 0, maxLife: 0.45 + Math.random() * 0.4
+      });
+    }
+  }
+
+  // 泥土事件统一更新+绘制：裁剪在地面线以下，钻头过处不留痕迹
+  function drawDirtEvents(dt, vb) {
+    // 钻头蛇形前进
+    for (let i = drillers.length - 1; i >= 0; i--) {
+      const d = drillers[i];
+      if (d.state === 'dead') { drillers.splice(i, 1); continue; }
+      // 走一点转一点：恒定转速 + 往复转向，转向边界随进度放宽（整体幅度已减半）
+      const maxDev = 0.08 + 0.21 * d.p;
+      d.ang += d.turnDir * d.turnRate * dt;
+      let dev = d.ang - d.baseAng;
+      if (dev > maxDev) { dev = maxDev; d.turnDir = -1; }
+      else if (dev < -maxDev) { dev = -maxDev; d.turnDir = 1; }
+      d.ang = d.baseAng + dev;
+      const step = d.speed * dt;
+      d.x += Math.cos(d.ang) * step;
+      d.y = Math.max(tree.groundY + 6, d.y + Math.sin(d.ang) * step);
+      d.proj = (d.x - d.sx) * d.ux + (d.y - d.sy) * d.uy;
+      d.p = Math.min(1, Math.max(0, d.proj / d.dist));
+      d.digPhase = (d.digPhase + dt * 13) % 8; // 条纹周期 8：灰 4 + 深灰 4，从尖端往底部滚动
+      // 棕色泥土粒子：从钻头顶部尖端冒出，向后散开后淡出，不留痕迹
+      const tipX = d.x + Math.cos(d.ang) * 14;
+      const tipY = d.y + Math.sin(d.ang) * 14;
+      d.moteTimer += dt;
+      while (d.moteTimer >= 0.055) {
+        d.moteTimer -= 0.055;
+        const colors = ['#6f4925', '#402713', '#8a5c2e', '#a06a35', '#5a3a1c'];
+        const sp = 8 + Math.random() * 20;
+        dirtMotes.push({
+          x: tipX + (Math.random() - 0.5) * 6,
+          y: Math.max(tree.groundY + 2, tipY + (Math.random() - 0.5) * 6),
+          vx: -Math.cos(d.ang) * sp + (Math.random() - 0.5) * 18,
+          vy: -Math.sin(d.ang) * sp + (Math.random() - 0.5) * 18,
+          r: 1 + Math.random() * 1.6,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          life: 0, maxLife: 0.3 + Math.random() * 0.35
+        });
+      }
+      if (!d.stoneSpawned && d.dist - d.proj <= 80) {
+        d.stoneSpawned = true; // 只判定一次，避免每帧扣幸运
+        if (!tryDodge(8)) d.noBlock = true; // 幸运耗尽：前方石头不出现，钻头直取树根
+        else spawnDirtStone(d);
+      }
+      // 没被炸掉的钻头：尖端真的碰到枝条/叶片才算钻到树
+      if (d.noBlock && hitTreeGeom(tipX, tipY, 10)) {
+        takeHit(tipX, clampAbove(tipY, 20), 12, 'drill');
+        d.state = 'dead';
+      } else if (d.dist - d.proj <= 6 || d.p >= 1) {
+        d.state = 'dead'; // 到树根即结束，不留痕迹
+      }
+    }
+    // 巨大钻头：直线向上钻向树根，即将碰到树时召唤左右群体小钻头
+    for (let i = bigDrills.length - 1; i >= 0; i--) {
+      const b = bigDrills[i];
+      if (b.state === 'dead') { bigDrills.splice(i, 1); continue; }
+      b.digPhase = (b.digPhase + dt * 13) % 8;
+      const step = b.speed * dt;
+      b.x += Math.cos(b.heading) * step;
+      b.y = Math.max(tree.groundY + b.scale * 10 + 14,
+                     b.y + Math.sin(b.heading) * step);
+      // 尖端距地面线/树根还有一点距离时触发，绝不碰到树
+      const tipY = b.y + Math.sin(b.heading) * 14 * b.scale;
+      if (!b.swarmed && tipY - tree.groundY <= 90) spawnSwarmDrills(b, vb);
+      if (b.swarmBoomed) {
+        // 群体同一时刻抵达，一起把大钻头炸掉
+        explodeDirtStone({ x: b.x, y: b.y }, 2.6);
+        b.state = 'dead';
+      }
+      if (b.noSwarm && !b.hitDone && hitTreeGeom(b.x, tipY, 20)) {
+        // 没拦住且钻头真的碰到树：用力颤抖 + 掉叶
+        takeHit(b.x, clampAbove(tipY, 20), 18, 'bigDrill');
+        b.hitDone = true;
+        b.state = 'dead';
+      }
+      // 钻行带起放大的棕色泥土粒子
+      b.moteTimer += dt;
+      while (b.moteTimer >= 0.06) {
+        b.moteTimer -= 0.06;
+        const colors = ['#6f4925', '#402713', '#8a5c2e', '#a06a35', '#5a3a1c'];
+        const sp = 20 + Math.random() * 40;
+        dirtMotes.push({
+          x: b.x + Math.cos(b.heading) * 14 * b.scale + (Math.random() - 0.5) * 30,
+          y: Math.max(tree.groundY + 2, b.y + Math.sin(b.heading) * 14 * b.scale + (Math.random() - 0.5) * 30),
+          vx: -Math.cos(b.heading) * sp + (Math.random() - 0.5) * 30,
+          vy: -Math.sin(b.heading) * sp + (Math.random() - 0.5) * 30,
+          r: 1.6 + Math.random() * 2.4,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          life: 0, maxLife: 0.35 + Math.random() * 0.4
+        });
+      }
+    }
+    // 群体小钻头：同一时刻抵达大钻头表面并各自爆炸
+    for (let i = swarmDrills.length - 1; i >= 0; i--) {
+      const s = swarmDrills[i];
+      s.digPhase = (s.digPhase + dt * 13) % 8;
+      if (s.state === 'boom') { swarmDrills.splice(i, 1); continue; }
+      s.t += dt;
+      s.x += s.vx * dt;
+      s.y = Math.max(tree.groundY + 8, s.y + s.vy * dt);
+      if (s.t >= s.arrive) {
+        explodeDirtStone({ x: s.x, y: s.y }, 0.9);
+        if (s.owner) s.owner.swarmBoomed = true;
+        s.state = 'boom';
+      }
+    }
+    // 前方石头：引信到点爆炸，同时钻头被炸掉
+    for (let i = dirtStones.length - 1; i >= 0; i--) {
+      const st = dirtStones[i];
+      st.life += dt;
+      st.rot += st.spin * dt;
+      if (st.life >= st.fuse) {
+        explodeDirtStone(st);
+        if (st.owner) st.owner.state = 'dead'; // 只炸掉碰石头的那个，附近钻头继续各自流程
+        dirtStones.splice(i, 1);
+        continue;
+      }
+    }
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(vb.minX, tree.groundY, vb.maxX - vb.minX, vb.maxY - tree.groundY);
+    ctx.clip(); // 泥土事件只在地面线以下，不侵入上方特效区
+
+    // 钻头带起的棕色泥土粒子：缓慢散开后淡出消失
+    for (let i = dirtMotes.length - 1; i >= 0; i--) {
+      const m = dirtMotes[i];
+      m.life += dt;
+      if (m.life >= m.maxLife) { dirtMotes.splice(i, 1); continue; }
+      m.vy += GRAVITY * 0.12 * dt;
+      m.x += m.vx * dt;
+      m.y = Math.max(tree.groundY + 2, m.y + m.vy * dt);
+      ctx.globalAlpha = (1 - m.life / m.maxLife) * 0.85;
+      ctx.fillStyle = m.color;
+      ctx.beginPath();
+      ctx.ellipse(m.x, m.y, m.r, m.r * 0.7, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    for (let i = 0; i < bigDrills.length; i++) {
+      const b = bigDrills[i];
+      if (b.state === 'dead') continue;
+      drawDrillShape(b, b.scale); // 条纹等比放大
+    }
+    for (let i = 0; i < drillers.length; i++) {
+      const d = drillers[i];
+      if (d.state === 'dead') continue;
+      drawDrillShape(d, 1);
+    }
+    for (let i = 0; i < swarmDrills.length; i++) {
+      const s = swarmDrills[i];
+      if (s.state !== 'fly') continue;
+      drawDrillShape(s, s.scale);
+    }
+
+    for (let i = 0; i < dirtStones.length; i++) {
+      const st = dirtStones[i];
+      ctx.save();
+      ctx.translate(st.x, st.y);
+      ctx.rotate(st.rot);
+      ctx.beginPath();
+      ctx.moveTo(st.verts[0].x, st.verts[0].y);
+      for (let v = 1; v < st.verts.length; v++) ctx.lineTo(st.verts[v].x, st.verts[v].y);
+      ctx.closePath();
+      ctx.fillStyle = '#8a8a8a'; ctx.fill();
+      ctx.strokeStyle = '#5f5f5f'; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.restore();
+    }
+
+    for (let i = dirtBlasts.length - 1; i >= 0; i--) {
+      const b = dirtBlasts[i];
+      b.life += dt;
+      if (b.life >= b.maxLife) { dirtBlasts.splice(i, 1); continue; }
+      const k = b.life / b.maxLife, a = 1 - k;
+      if (b.type === 'flash') {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const r = b.r * (1 + k * 4);
+        const g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, r);
+        g.addColorStop(0, 'rgba(255,243,196,' + (a * 0.9) + ')');
+        g.addColorStop(0.4, 'rgba(255,180,60,' + (a * 0.45) + ')');
+        g.addColorStop(1, 'rgba(255,120,30,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      } else if (b.type === 'spark') {
+        b.x += b.vx * dt;
+        b.y = Math.max(tree.groundY + 2, b.y + b.vy * dt);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = a;
+        ctx.strokeStyle = b.color;
+        ctx.lineWidth = b.size * (1 - 0.5 * k);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y);
+        ctx.lineTo(b.x - b.vx * 0.03, b.y - b.vy * 0.03);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        b.vy += GRAVITY * 0.5 * dt;
+        b.x += b.vx * dt;
+        b.y = Math.max(tree.groundY + 2, b.y + b.vy * dt);
+        b.rot += b.spin * dt;
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        ctx.rotate(b.rot);
+        ctx.globalAlpha = a;
+        ctx.beginPath();
+        ctx.moveTo(b.verts[0].x, b.verts[0].y);
+        for (let v = 1; v < b.verts.length; v++) ctx.lineTo(b.verts[v].x, b.verts[v].y);
+        ctx.closePath();
+        ctx.fillStyle = '#9a9a9a'; ctx.fill();
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+
+  // 几何风导弹：银灰弹体 + 尾翼 + 舷窗 + 尾焰；被砸后压扁并淡出
+  function drawMissile(m) {
+    ctx.save();
+    ctx.translate(m.x, m.y);
+    ctx.rotate(m.dir > 0 ? 0 : Math.PI);
+    if (m.state === 'hit') ctx.rotate(m.rot);
+    ctx.globalAlpha = m.fade === undefined ? 1 : m.fade;
+    ctx.scale(1, m.squash);
+    if (m.state === 'fly') {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.75;
+      ctx.fillStyle = '#ff9e3d';
+      ctx.beginPath();
+      ctx.moveTo(-15, -4);
+      ctx.lineTo(-26 - Math.random() * 7, 0);
+      ctx.lineTo(-15, 4);
+      ctx.closePath(); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+    }
+    ctx.beginPath();
+    ctx.moveTo(24, 0);
+    ctx.quadraticCurveTo(16, -7, -12, -7);
+    ctx.lineTo(-12, 7);
+    ctx.quadraticCurveTo(16, 7, 24, 0);
+    ctx.closePath();
+    ctx.fillStyle = '#c9ced3'; ctx.fill();
+    ctx.strokeStyle = '#7d858c'; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-12, -6); ctx.lineTo(-20, -14); ctx.lineTo(-20, -6); ctx.closePath();
+    ctx.moveTo(-12, 6); ctx.lineTo(-20, 14); ctx.lineTo(-20, 6); ctx.closePath();
+    ctx.fillStyle = '#9aa3aa'; ctx.fill();
+    ctx.beginPath(); ctx.arc(8, 0, 2.6, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffd24a'; ctx.fill();
+    ctx.restore();
+  }
+
+  function drawNode(node) {
+    // 树枝摇晃：越靠近末梢摆幅越大，树干基本不动
+    const sway = treeSway.t < treeSway.dur
+      ? treeSway.amp * Math.sin(treeSway.t * 11) *
+        Math.sin(Math.PI * treeSway.t / treeSway.dur) *
+        (MAX_DEPTH - node.depth) / MAX_DEPTH
+      : 0;
+    if (!node.hidden) {
+      const g = node.grow === undefined ? 1 : node.grow;
+      ctx.beginPath();
+      ctx.moveTo(node.x1 + sway, node.y1);
+      ctx.lineTo(node.x1 + sway + (node.x2 - node.x1) * g,
+                 node.y1 + (node.y2 - node.y1) * g);
+      ctx.lineWidth = node.width * Math.max(0.05, g);
+      ctx.lineCap = 'round';
+      const fl = treeFireLevel();
+      if (fl > 0 && node.fireTh <= fl) {
+        ctx.strokeStyle = '#ff8a2b';
+        ctx.shadowColor = '#ff6a2b'; ctx.shadowBlur = 10 * fl;
+      } else if (node.isTrunk) {
+        ctx.strokeStyle = '#6b451f';
+      } else {
+        const t = 1 - node.depth / MAX_DEPTH;
+        ctx.strokeStyle = 'rgb(' + Math.floor(110 + t * 40) + ',' +
+                                     Math.floor(65 + t * 25) + ',' +
+                                     Math.floor(28 + t * 10) + ')';
+      }
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+    if (node.leaf) {
+      node.leaf.forEach(function (l) {
+        if (l.hidden) return; // 被打掉，正以下落部件绘制
+        ctx.save();
+        ctx.translate(l.x + sway, l.y);
+        ctx.rotate(l.rot);
+        const lg = l.grow === undefined ? 1 : l.grow;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, l.rw * lg, l.rh * lg, 0, 0, Math.PI * 2);
+        const fl = treeFireLevel();
+        if (fl > 0 && leafFireOn(l, fl)) {
+          ctx.fillStyle = Math.random() < 0.5 ? '#ffcf4a' : '#ff6a2b';
+          ctx.shadowColor = '#ff8a2b'; ctx.shadowBlur = 8 * fl;
+        } else {
+          ctx.fillStyle = 'rgb(30,' + l.green + ',50)';
+        }
+        ctx.fill();
+        ctx.restore();
+      });
+    }
+    node.children.forEach(drawNode);
+  }
+
+  let lastTime = 0, starTimer = 0;
+
+  function loop(now) {
+    if (!started) return; // 暂停后不再推进任何游戏逻辑
+    const dt = Math.min(0.05, (now - lastTime) / 1000 || 0);
+    lastTime = now;
+    updateGameOver(dt); // 血量清零后的固定演出流程
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    // 游戏世界整体缩放居中；画布仍全屏，缩放后多出来的区域照常绘制
+    // 挨打时叠加一小段屏幕震动
+    const sh = shake > 0 ? shake / 0.3 * 5 : 0;
+    ctx.setTransform(zoom, 0, 0, zoom,
+                     viewOffX + (Math.random() - 0.5) * sh,
+                     viewOffY + (Math.random() - 0.5) * sh);
+    const vb = viewBounds();
+    if (shake > 0) shake = Math.max(0, shake - dt);
+    if (hudFlash > 0) {
+      hudFlash -= dt;
+      if (hudFlash <= 0) hud.classList.remove('hurt', 'lucky');
+    }
+
+    // 地面线以下：棕色泥土（背景，不参与任何特效逻辑）
+    ctx.fillStyle = '#5a3a1c';
+    ctx.fillRect(vb.minX, tree.groundY, vb.maxX - vb.minX, vb.maxY - tree.groundY);
+    ctx.fillStyle = '#402713';
+    for (let i = 0; i < dirtSpecks.length; i++) {
+      const s = dirtSpecks[i];
+      if (!s.dark) continue;
+      ctx.beginPath();
+      ctx.ellipse(s.x, s.y, s.r, s.r * 0.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#6f4925';
+    for (let i = 0; i < dirtSpecks.length; i++) {
+      const s = dirtSpecks[i];
+      if (s.dark) continue;
+      ctx.beginPath();
+      ctx.ellipse(s.x, s.y, s.r, s.r * 0.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 地面小草：根部在地面线上、细长三角形叶片向上，几何风静态装饰
+    for (let i = 0; i < grasses.length; i++) {
+      const g = grasses[i];
+      for (let j = 0; j < g.blades.length; j++) {
+        const bl = g.blades[j];
+        ctx.save();
+        ctx.translate(g.x, g.y);
+        ctx.rotate(bl.tilt);
+        const bh = bl.h * (0.92 + 0.08 * Math.sin(g.burnT * 7 + g.x));
+        ctx.beginPath();
+        ctx.moveTo(-bl.w, 0);
+        ctx.lineTo(0, -bh);
+        ctx.lineTo(bl.w, 0);
+        ctx.closePath();
+        let gc = bl.c;
+        if (g.burning) {
+          // 一直烧：火色持续脉动，不烧成焦黑、也不停止冒火焰粒子
+          const k = 0.5 + 0.5 * Math.sin(g.burnT * 9 + g.x * 0.3);
+          gc = k < 0.4 ? '#ffb43c' : (k < 0.75 ? '#ff7a2b' : '#ffd76a');
+        }
+        ctx.fillStyle = gc;
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // 硬边界：树与所有特效的绘制范围一律裁剪到地表接触线以上（允许压进泥土表层）
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(vb.minX, vb.minY, vb.maxX - vb.minX, groundContact() - vb.minY);
+    ctx.clip();
+
+    updateDodge(dt);
+    applySmokeRepel(dt); // 树枝躲避烟雾（烟雾自身不被推动）
+    updateTreeReactions(dt); // 颤抖/摇晃/着火计时、掉落部件下坠与重新长出
+
+    // 整棵树颤抖（高频小幅），大幅时更明显
+    const tremor = treeTremor.t < treeTremor.dur
+      ? treeTremor.amp * Math.sin(Math.PI * treeTremor.t / treeTremor.dur)
+      : 0;
+    ctx.save();
+    if (tremor > 0) ctx.translate((Math.random() - 0.5) * tremor * 2,
+                                  (Math.random() - 0.5) * tremor * 2);
+    // 死亡演出：其余枝叶已逐件解体，只剩最开始那根最粗的主干绕根部躺倒 90°
+    const falling = gameOver && (goPhase === 'fall' || goPhase === 'success') && goFallAng > 0;
+    if (falling) {
+      const r = tree.root;
+      ctx.save();
+      ctx.translate(r.x1, r.y1); // 以这根主干自己的根部为轴
+      ctx.rotate(goFallDir * goFallAng * GO_MAX_ANG);
+      ctx.translate(-r.x1, -r.y1);
+      ctx.beginPath();
+      ctx.moveTo(r.x1, r.y1);
+      ctx.lineTo(r.x2, r.y2);
+      ctx.lineWidth = r.width;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#6b451f';
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      drawNode(tree.root);
+    }
+    drawFallingParts(); // 解体掉落的树叶/树枝（落地躺几秒后消失，不跟树转）
+    ctx.restore();
+    updateAndDrawLeafDrifts(dt);   // 石头砸中时额外生成的飘落树叶粒子
+    updateAndDrawFireRain(dt, vb); // 草火 / 火焰粒子 / 灭火的雨
+    updateAndDrawHitFx(dt);        // 挨打：红色闪光 / 扩散环 / 火星
+    updateAndDrawStarFlights(dt);  // 被点击的小星星飞向右上角幸运值条
+
+    if (!gameOver) {
+      starTimer += dt;
+      if (starTimer > 1.5) { starTimer = 0; if (Math.random() < 0.6) spawnStar(); }
+    }
+
+    // 星星
+    for (let i = stars.length - 1; i >= 0; i--) {
+      const s = stars[i];
+      s.life += dt;
+      if (s.life >= s.maxLife) { stars.splice(i, 1); continue; }
+      s.x += (s.vx + Math.sin(s.driftPhase + s.life) * s.driftAmp) * dt;
+      s.y = clampAbove(s.y + (s.vy + Math.cos(s.driftPhase + s.life * 0.8) * s.driftAmp) * dt, s.size * 2);
+      s.rot += s.spin * dt;
+      const k = s.life / s.maxLife;
+      const blink = 0.5 + 0.5 * Math.sin(s.blinkPhase + s.life * 4);
+      const alpha = (1 - k) * (0.55 + 0.45 * blink);
+      const len = s.size * (1 + 0.3 * Math.sin(s.life * 3 + s.blinkPhase));
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(s.rot);
+      ctx.globalAlpha = Math.max(0, alpha);
+      ctx.strokeStyle = '#ffd24a';
+      ctx.lineWidth = 1.5;
+      ctx.lineCap = 'round';
+      ctx.shadowColor = '#ffd24a';
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.moveTo(-len, 0); ctx.lineTo(len, 0);
+      ctx.moveTo(0, -len); ctx.lineTo(0, len);
+      ctx.stroke();
+      ctx.globalAlpha = Math.max(0, alpha * 0.5);
+      const d = len * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(-d, -d); ctx.lineTo(d, d);
+      ctx.moveTo(-d, d); ctx.lineTo(d, -d);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 风线
+    for (let i = winds.length - 1; i >= 0; i--) {
+      const w = winds[i];
+      w.life += dt;
+      if (w.life >= w.maxLife) { winds.splice(i, 1); continue; }
+      w.x += w.dir * w.drift * dt;
+      const k = w.life / w.maxLife;
+      const alpha = (1 - k) * 0.55;
+      const wave = Math.sin(w.phase + w.life * 16) * 4;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, alpha);
+      ctx.strokeStyle = '#cfcfcf';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(w.x, w.y + wave);
+      ctx.quadraticCurveTo(w.x + w.dir * w.len * 0.5, w.y - 6 + wave,
+                           w.x + w.dir * w.len, w.y + wave);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 石头
+    const obstacles = collectObstacles();
+    for (let i = rocks.length - 1; i >= 0; i--) {
+      const rk = rocks[i];
+      rk.vy += GRAVITY * dt; // 加速下落
+      rk.rot += rk.spin * dt;
+
+      // 预测石头“前方一小段距离”的轨迹：若会碰到树冠就吹一次
+      const hit = predictHitAhead(rk, obstacles, rk.size);
+      // 吹风=一次躲避（cost 0 表示属于已化解事件的余波，不重复扣）
+      // 注意：tryDodge 必须放在条件短路里，不能每帧求值，否则会重复扣幸运
+      if (hit && rk.blowCd <= 0 && (rk.blowCost === 0 || tryDodge(rk.blowCost))) {
+        const first = (rk.blowTimes === 0);
+        if (first) {
+          // 第一次吹风：按剩余落地时间反算吹送速度，直接吹离树冠
+          computeBlow(rk);
+          rk.vy = rk.vy * 0.5;
+          // 让 vx 立即朝吹送方向起步，别等平滑
+          rk.vx = rk.blowVx * 0.6;
+        } else {
+          // 吹过一次仍会碰到：再补一吹，加大横向速度并抬高
+          rk.blowVx *= 1.4;
+          rk.vy -= 60;
+          rk.vx = rk.blowVx;
+        }
+        rk.state = 'blown';
+        rk.blowTimes++;
+        rk.blowCd = 0.35;      // 两次吹风之间留一点间隔，避免同帧连吹
+        spawnWind(rk);
+      }
+      if (rk.blowCd > 0) rk.blowCd -= dt;
+
+      if (rk.state === 'blown') {
+        rk.vx += (rk.blowVx - rk.vx) * Math.min(1, dt * 8); // 平滑趋向吹送速度
+      }
+      rk.x += rk.vx * dt;
+      rk.y += rk.vy * dt;
+
+      // 幸运耗尽没被吹走：石头真撞上树冠 → 命中扣血并碎裂
+      if (rk.blowTimes === 0) {
+        let touch = false;
+        for (let j = 0; j < obstacles.segs.length && !touch; j++) {
+          const s = obstacles.segs[j];
+          if (segDist(rk.x, rk.y, s) <= s.r + rk.size * 0.9) touch = true;
+        }
+        for (let j = 0; j < obstacles.circs.length && !touch; j++) {
+          const c = obstacles.circs[j];
+          if (Math.hypot(rk.x - c.x, rk.y - c.y) <= c.r + rk.size * 0.9) touch = true;
+        }
+        if (touch) {
+          takeHit(rk.x, rk.y, 14, 'rock');
+          spawnShatter(rk.x, rk.y);
+          rocks.splice(i, 1);
+          continue;
+        }
+      }
+
+      // 落地：出屏幕前落地则碎裂（实体下缘压到地表接触线，不再悬空）
+      if (rk.y + rk.size * 1.12 >= groundContact()) {
+        rk.y = groundContact() - rk.size * 1.12; // 最后一帧精确贴住地表，不悬空
+        spawnShatter(rk.x, groundContact());
+        rocks.splice(i, 1);
+        continue;
+      }
+      rk.y = clampAbove(rk.y, rk.size * 1.12);
+      if (rk.y > vb.maxY + 40 || rk.x < vb.minX - 80 || rk.x > vb.maxX + 80) {
+        rocks.splice(i, 1);
+        continue;
+      }
+
+      ctx.save();
+      ctx.translate(rk.x, rk.y);
+      ctx.rotate(rk.rot);
+      ctx.beginPath();
+      ctx.moveTo(rk.verts[0].x, rk.verts[0].y);
+      for (let v = 1; v < rk.verts.length; v++) ctx.lineTo(rk.verts[v].x, rk.verts[v].y);
+      ctx.closePath();
+      ctx.fillStyle = '#8a8a8a';
+      ctx.fill();
+      ctx.strokeStyle = '#5f5f5f';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 导弹：飘行 -> 即将碰树时召唤巨石 -> 被砸落打扁在地上（原地淡出，不滚开）
+    const tb = treeBounds();
+    for (let i = missiles.length - 1; i >= 0; i--) {
+      const m = missiles[i];
+      m.life += dt;
+      if (m.state === 'fly') {
+        m.x += m.vx * dt;
+        m.y = m.baseY + Math.sin(m.phase + m.life * 2.4) * 8; // 轻微上下飘
+        if (missileNearTree(m, tb)) spawnBoulder(m);
+        else if (m.noBlock) {
+          // 没被巨石拦截：导弹前端真的碰到枝条/叶片才算命中（不用 bbox）
+          const front = m.x + m.dir * 22;
+          if (hitTreeGeom(front, m.y, 10, obstacles)) {
+            takeHit(front, m.y, 16, 'missile');
+            spawnBlast(front, clampAbove(m.y, 24));
+            missiles.splice(i, 1); continue;
+          }
+        }
+      } else if (m.state === 'hit') {
+        m.vy += GRAVITY * 1.2 * dt;
+        m.x += m.vx * dt;
+        m.y = clampAbove(m.y + m.vy * dt, 4);
+        m.rot += m.spin * dt;
+        m.squash = Math.max(0.22, 1 - (m.y - m.hitY) / 110); // 边坠边打扁
+        if (m.y >= aboveY(4)) {
+          m.y = aboveY(4);
+          m.state = 'flat';
+          m.squash = 0.22;
+          m.flatLife = 0;
+          spawnShatter(m.x, groundContact());
+        }
+      } else if (m.state === 'flat') {
+        m.flatLife += dt;
+        m.fade = Math.max(0, 1 - m.flatLife / 1.3);
+        if (m.fade <= 0) { missiles.splice(i, 1); continue; }
+      }
+      if (m.x < vb.minX - 120 || m.x > vb.maxX + 120) { missiles.splice(i, 1); continue; }
+      drawMissile(m);
+    }
+
+    // 巨石：从天而降飞速竖直下落，把导弹砸落打扁，自己落地后朝屏幕外滚开；全程不碰树
+    for (let i = boulders.length - 1; i >= 0; i--) {
+      const bd = boulders[i];
+      if (bd.state === 'roll') {
+        bd.rollLife += dt;
+        bd.vx *= 1 + 0.4 * dt;                 // 越滚越快
+        bd.x += bd.vx * dt;
+        bd.y = aboveY(bd.size) - Math.abs(Math.sin(bd.rollLife * 12)) * 3;
+        bd.rot += bd.spin * dt;
+        ensureBoulderClear(bd, obstacles);
+        if (bd.x < vb.minX - bd.size - 60 || bd.x > vb.maxX + bd.size + 60) {
+          boulders.splice(i, 1); continue;
+        }
+      } else {
+        bd.vy += GRAVITY * 0.6 * dt;
+        bd.y += bd.vy * dt;
+        bd.rot += bd.spin * dt;
+        ensureBoulderClear(bd, obstacles);
+        if (bd.state === 'fall' && bd.target && bd.target.state === 'fly') {
+          const m = bd.target;
+          // 垂直重叠 + 水平覆盖 => 砸中
+          if (bd.y + bd.size >= m.y - 8 && bd.y - bd.size <= m.y + 8 &&
+              Math.abs(bd.x - m.x) <= bd.size + 34) {
+            m.state = 'hit';
+            m.hitY = m.y;
+            m.vx = -m.dir * 30;
+            m.vy = 500;
+            m.spin = -m.dir * 4;
+            bd.state = 'spent';
+            spawnShatter(m.x, m.y);
+          }
+        }
+        if (bd.y + bd.size >= groundContact()) {
+          // 落地不碎裂：贴着地表面朝最近的屏幕外滚开
+          bd.state = 'roll';
+          bd.y = aboveY(bd.size);
+          const out = bd.x >= canvas.width / 2 ? 1 : -1;
+          bd.vx = out * (260 + Math.random() * 80);
+          bd.spin = out * (5 + Math.random() * 2);
+          spawnShatter(bd.x, groundContact()); // 砸地扬尘
+        } else if (bd.y > vb.maxY + 120) {
+          boulders.splice(i, 1); continue;
+        }
+      }
+      bd.y = clampAbove(bd.y, bd.size * 1.04);
+      ctx.save();
+      ctx.translate(bd.x, bd.y);
+      ctx.rotate(bd.rot);
+      ctx.beginPath();
+      ctx.moveTo(bd.verts[0].x, bd.verts[0].y);
+      for (let v = 1; v < bd.verts.length; v++) ctx.lineTo(bd.verts[v].x, bd.verts[v].y);
+      ctx.closePath();
+      ctx.fillStyle = '#8a8a8a'; ctx.fill();
+      ctx.strokeStyle = '#5f5f5f'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.restore();
+    }
+
+    // 群体导弹：左右两侧同时飞向巨石表面，抵达后一起爆炸
+    for (let i = swarmMissiles.length - 1; i >= 0; i--) {
+      const sm = swarmMissiles[i];
+      sm.t += dt;
+      if (sm.t >= sm.arrive) {
+        // 打在巨石表面：命中点跟随巨石当前实际位置
+        spawnBlast(sm.bd.x + sm.ox, clampAbove(sm.bd.y + sm.oy, 24));
+        swarmMissiles.splice(i, 1);
+        continue;
+      }
+      sm.x += sm.vx * dt;
+      sm.y = clampAbove(sm.y + sm.vy * dt, 18);
+      drawMissile(sm);
+    }
+
+    // 上往下滑的天降巨石：快要碰到树时召唤群体导弹，被炸碎成向上飞散的小石块
+    for (let i = skyBoulders.length - 1; i >= 0; i--) {
+      const bd = skyBoulders[i];
+      if (bd.state === 'fall') {
+        bd.vy += SKY_G * dt; // 下落明显放慢
+        bd.y += bd.vy * dt;
+        bd.rot += bd.spin * dt;
+        // 预测导弹抵达那一刻：巨石下缘将进入树冠顶部 60px 内，此时才召唤导弹。
+        // 用同一加速度预判，巨石全程不减速、不急停，导弹抵达时也不会让它碰到树。
+        const t = bd.tArrive;
+        const futureDrop = bd.vy * t + 0.5 * SKY_G * t * t;
+        if (bd.y + bd.size + futureDrop >= tb.minY - 60) {
+          spawnSwarm(bd);
+        }
+        if (bd.noBlock && hitTreeGeom(bd.x, bd.y, bd.size * 0.9, obstacles)) {
+          // 没被群体导弹炸碎，且巨石实体真的撞上枝条/叶片
+          takeHit(bd.x, clampAbove(bd.y, 24), 18, 'boulder');
+          spawnBlast(bd.x, clampAbove(bd.y, 24));
+          skyBoulders.splice(i, 1); continue;
+        }
+      } else if (bd.state === 'held') {
+        bd.vy += SKY_G * dt; // 与 fall 完全相同的加速度，速度无突变
+        bd.y += bd.vy * dt;
+        bd.rot += bd.spin * dt;
+        if (swarmMissiles.length === 0) {
+          shatterSkyBoulder(bd); // 导弹全部打中巨石爆炸后炸碎巨石
+          skyBoulders.splice(i, 1);
+          continue;
+        }
+      }
+      bd.y = clampAbove(bd.y, bd.size * 1.04);
+      ctx.save();
+      ctx.translate(bd.x, bd.y);
+      ctx.rotate(bd.rot);
+      ctx.beginPath();
+      ctx.moveTo(bd.verts[0].x, bd.verts[0].y);
+      for (let v = 1; v < bd.verts.length; v++) ctx.lineTo(bd.verts[v].x, bd.verts[v].y);
+      ctx.closePath();
+      ctx.fillStyle = '#8a8a8a'; ctx.fill();
+      ctx.strokeStyle = '#5f5f5f'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.restore();
+    }
+
+    // 碎裂碎片
+    for (let i = shards.length - 1; i >= 0; i--) {
+      const sh = shards[i];
+      sh.life += dt;
+      if (sh.life >= sh.maxLife) { shards.splice(i, 1); continue; }
+      sh.vy += GRAVITY * dt;
+      sh.x += sh.vx * dt;
+      sh.y += sh.vy * dt;
+      sh.rot += sh.spin * dt;
+      if (sh.y >= aboveY(6)) { sh.y = aboveY(6); sh.vy *= -0.3; sh.vx *= 0.6; }
+      const a = Math.max(0, 1 - sh.life / sh.maxLife);
+      ctx.save();
+      ctx.translate(sh.x, sh.y);
+      ctx.rotate(sh.rot);
+      ctx.globalAlpha = a;
+      ctx.beginPath();
+      ctx.moveTo(sh.verts[0].x, sh.verts[0].y);
+      for (let v = 1; v < sh.verts.length; v++) ctx.lineTo(sh.verts[v].x, sh.verts[v].y);
+      ctx.closePath();
+      ctx.fillStyle = '#9a9a9a';
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 点击雾状爆炸火花（雾用普通混合、火星/闪光用加色混合）
+    ctx.save();
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const sp = sparks[i];
+      sp.life += dt;
+      if (sp.life >= sp.maxLife) { sparks.splice(i, 1); continue; }
+      const k = sp.life / sp.maxLife;
+      const a = 1 - k;
+
+      // 当前有效半径（用于避让判定）
+      if (sp.type === 'flash') sp.rad = sp.r * (1 + k * 3);
+      else if (sp.type === 'mist') sp.rad = sp.r0 + sp.grow * k;
+      else sp.rad = sp.size * (1 - 0.5 * k) + 2;
+
+      if (sp.type !== 'flash') {
+        const drag = Math.max(0, 1 - 3.2 * dt);
+        sp.vx *= drag; sp.vy *= drag;
+        if (sp.type === 'mist') {
+          sp.vy -= 18 * dt;                                  // 雾微微上浮
+          sp.vx += Math.sin(sp.wobble + sp.life * 7) * 12 * dt; // 轻微湍流
+        } else {
+          sp.vy += GRAVITY * 0.35 * dt;
+        }
+        sp.x += sp.vx * dt;
+        sp.y += sp.vy * dt;
+      }
+      // 只约束到地表以上（按当前半径，保证整团不越线），不做横向/避让修正
+      sp.y = clampAbove(sp.y, sp.rad);
+
+      if (sp.type === 'mist') {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 1;
+        ctx.shadowBlur = 0;
+        const g = ctx.createRadialGradient(sp.x, sp.y, 0, sp.x, sp.y, sp.rad);
+        if (sp.warm) {
+          g.addColorStop(0, 'rgba(255,226,168,' + (a * 0.30) + ')');
+          g.addColorStop(0.55, 'rgba(220,196,150,' + (a * 0.16) + ')');
+          g.addColorStop(1, 'rgba(200,190,170,0)');
+        } else {
+          g.addColorStop(0, 'rgba(224,228,226,' + (a * 0.30) + ')');
+          g.addColorStop(0.55, 'rgba(190,198,196,' + (a * 0.16) + ')');
+          g.addColorStop(1, 'rgba(180,190,188,0)');
+        }
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, sp.rad, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (sp.type === 'flash') {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.shadowBlur = 0;
+        const g = ctx.createRadialGradient(sp.x, sp.y, 0, sp.x, sp.y, sp.rad);
+        g.addColorStop(0, 'rgba(255,243,196,' + (a * 0.9) + ')');
+        g.addColorStop(0.4, 'rgba(255,180,60,' + (a * 0.45) + ')');
+        g.addColorStop(1, 'rgba(255,120,30,0)');
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, sp.rad, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = a;
+        ctx.strokeStyle = sp.color;
+        ctx.lineWidth = sp.size * (1 - 0.5 * k);
+        ctx.lineCap = 'round';
+        ctx.shadowColor = sp.color;
+        ctx.shadowBlur = 6;
+        ctx.beginPath();
+        ctx.moveTo(sp.x, sp.y);
+        ctx.lineTo(sp.x - sp.vx * 0.035, sp.y - sp.vy * 0.035);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+    ctx.restore(); // 解除「地表以上」裁剪
+
+    drawDirtEvents(dt, vb); // 泥土里的钻头/石头/爆炸，只在地面线以下
+
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function startGame() {
+    if (started) return;
+    document.getElementById('startScreen').style.display = 'none';
+    document.getElementById('settingsScreen').style.display = 'none';
+    document.getElementById('helpScreen').style.display = 'none';
+    document.getElementById('pauseBtn').style.display = 'block';
+    applyZoom();
+    lastTime = performance.now();
+    if (paused) {
+      paused = false;         // 从暂停恢复：保留当前这棵树和场上特效
+      started = true;
+      if (hp <= 0 && !gameOver) { luck = LUCK_MAX; hp = HP_MAX; updateHud(); } // 血空过则重新满状态复活
+      hud.style.display = luckEnabled && !gameOver ? 'block' : 'none';
+      if (!gameOver) hud.style.opacity = '1';
+      if (canvas.width !== window.innerWidth || canvas.height !== window.innerHeight) resize();
+      rafId = requestAnimationFrame(loop);
+      return;
+    }
+    started = true;
+    treeSeed = Math.floor(Math.random() * 0x7fffffff);
+    starTimer = 0;
+    luck = LUCK_MAX; hp = HP_MAX; // 每局从满幸运值、满血量开始
+    hitFx = []; starFlights = []; shake = 0; hudFlash = 0;
+    updateHud();
+    hud.style.display = luckEnabled ? 'block' : 'none';
+    resize(); // 正式启动时才按随机种子生成这棵树
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function pauseGame() {
+    if (!started) return;
+    started = false;
+    paused = true;
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = 0;
+    swipeStart = null;
+    dirtSwipeStart = null;
+    rubStart = null;
+    document.getElementById('pauseBtn').style.display = 'none';
+    hud.style.display = 'none';
+    document.getElementById('startScreen').style.display = 'flex';
+  }
+
+  // 重新开始：彻底恢复初始数据，然后回到开始页面（由「开始」再开新局）
+  function restartGame() {
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = 0;
+    gameOver = false; goPhase = 'idle'; goT = 0; goFallAng = 0; goHudHidden = false;
+    goQueue = []; goIdx = 0; goNextAt = 0;
+    const w = document.getElementById('winScreen');
+    w.classList.remove('show'); w.style.display = 'none';
+    clearSceneFx();
+    if (tree) {
+      (function walk(n) { n.hidden = false; n.grow = 1; n.children.forEach(walk); })(tree.root);
+      leaves.forEach(function (l) { l.hidden = false; l.grow = 1; });
+    }
+    // 还原改名与设定：让「不」字重新出现、关闭幸运值/血量（保留当前语言）
+    unlucky = false; luckEnabled = false;
+    bigTitle.classList.remove('unlucky');
+    applyLang();
+    neg.style.transform = ''; negDrag = null;
+    document.getElementById('resetBtn').style.display = 'none';
+    document.getElementById('startScreen').style.display = 'flex';
+    document.getElementById('settingsScreen').style.display = 'none';
+    document.getElementById('helpScreen').style.display = 'none';
+    document.getElementById('pauseBtn').style.display = 'none';
+    hud.style.opacity = '1';
+    hud.style.display = 'none';
+    paused = false; started = false;
+    luck = LUCK_MAX; hp = HP_MAX; updateHud();
+    starTimer = 0;
+    lastTime = performance.now();
+  }
+
+  window.addEventListener('resize', function () { resize(); });
+  document.getElementById('startBtn').addEventListener('click', startGame);
+  document.getElementById('resetBtn').addEventListener('click', restartGame);
+  document.getElementById('restartBtn').addEventListener('click', restartGame);
+  document.getElementById('winBackBtn').addEventListener('click', function () {
+    // 只关闭胜利页、恢复暂停按钮，游戏保持当前倒树状态
+    const w = document.getElementById('winScreen');
+    w.classList.remove('show'); w.style.display = 'none';
+    document.getElementById('pauseBtn').style.display = 'block';
+    document.getElementById('resetBtn').style.display = 'block'; // 主界面重开按钮在此后才出现
+  });
+  document.getElementById('settingsBtn').addEventListener('click', function () {
+    document.getElementById('startScreen').style.display = 'none';
+    document.getElementById('settingsScreen').style.display = 'flex';
+  });
+  document.getElementById('backBtn').addEventListener('click', function () {
+    document.getElementById('settingsScreen').style.display = 'none';
+    document.getElementById('startScreen').style.display = 'flex';
+  });
+  document.getElementById('helpBtn').addEventListener('click', function () {
+    document.getElementById('startScreen').style.display = 'none';
+    document.getElementById('helpScreen').style.display = 'flex';
+  });
+  document.getElementById('helpBackBtn').addEventListener('click', function () {
+    document.getElementById('helpScreen').style.display = 'none';
+    document.getElementById('startScreen').style.display = 'flex';
+  });
+  document.getElementById('zoomSlider').addEventListener('input', function (e) {
+    const sv = parseFloat(e.target.value);
+    zoom = sv * ZOOM_UNIT; // 设置 1 倍 → 相当于旧版 0.6 倍
+    document.getElementById('zoomVal').textContent = sv.toFixed(2) + ' ×';
+    applyZoom();
+  });
+  document.getElementById('pauseBtn').addEventListener('click', pauseGame);
+
+  // 把小标题里的「不」字（英文为 not）拖到大标题上：所有「幸运树」文字变成「不幸运树」
+  const neg = document.getElementById('negWord');
+  const bigTitle = document.getElementById('bigTitle');
+  let unlucky = false, negDrag = null;
+
+  // —— 中英文语言包：切换时所有界面文字同步更新，游戏状态与设定不变 ——
+  const I18N = {
+    zh: {
+      title: '幸运树', titleUn: '不幸运树',
+      big: '打倒幸运树', bigUn: '打倒不幸运树',
+      subPre: '你打', neg: '不', subPost: '到这棵树，因为它很幸运',
+      start: '开始', settings: '设置', restart: '重新开始', back: '返回',
+      treeName: '幸运树', treeNameUn: '不幸运树',
+      luck: '幸运', hp: '血量', win: '成功',
+      settingsTitle: '设置', zoomLabel: '游戏缩放倍数', langLabel: '语言',
+      help: '提示', helpTitle: '提示',
+      helpText: '你的目标是砍掉这棵树，试试随便点击，拖拽或者摩擦屏幕，包括开始页面',
+      langZh: '中文', langEn: 'English'
+    },
+    en: {
+      title: 'Lucky Tree', titleUn: 'Unlucky Tree',
+      big: 'Beat the Lucky Tree', bigUn: 'Beat the Unlucky Tree',
+      subPre: 'You can', neg: ' not', subPost: ' beat this tree, because it is lucky',
+      start: 'Start', settings: 'Settings', restart: 'Restart', back: 'Back',
+      treeName: 'Lucky Tree', treeNameUn: 'Unlucky Tree',
+      luck: 'Luck', hp: 'HP', win: 'Success',
+      settingsTitle: 'Settings', zoomLabel: 'Game Scale', langLabel: 'Language',
+      help: 'Hints', helpTitle: 'Hints',
+      helpText: 'Your goal is to cut down this tree. Try clicking, dragging, or rubbing the screen — even on the start screen.',
+      langZh: '中文', langEn: 'English'
+    }
+  };
+  let lang = 'zh';
+  function T() { return I18N[lang]; }
+  function applyLang(next) {
+    if (next) lang = I18N[next] ? next : 'zh';
+    const t = T();
+    document.body.classList.toggle('lang-en', lang === 'en');
+    document.title = unlucky ? t.titleUn : t.title;
+    bigTitle.textContent = unlucky ? t.bigUn : t.big;
+    document.getElementById('subPre').textContent = t.subPre;
+    document.getElementById('subPost').textContent = t.subPost;
+    neg.textContent = t.neg;
+    neg.style.display = unlucky ? 'none' : '';
+    treeName.textContent = unlucky ? t.treeNameUn : t.treeName;
+    document.getElementById('luckLabel').textContent = t.luck;
+    document.getElementById('hpLabel').textContent = t.hp;
+    document.getElementById('winTitle').textContent = t.win;
+    document.getElementById('startBtn').textContent = t.start;
+    document.getElementById('settingsBtn').textContent = t.settings;
+    document.getElementById('resetBtn').textContent = t.restart;
+    document.getElementById('restartBtn').textContent = t.restart;
+    document.getElementById('winBackBtn').textContent = t.back;
+    document.getElementById('backBtn').textContent = t.back;
+    document.getElementById('helpBtn').textContent = t.help;
+    document.getElementById('helpTitle').textContent = t.helpTitle;
+    document.getElementById('helpText').textContent = t.helpText;
+    document.getElementById('helpBackBtn').textContent = t.back;
+    document.getElementById('settingsTitle').textContent = t.settingsTitle;
+    document.getElementById('zoomLabel').textContent = t.zoomLabel;
+    document.getElementById('langLabel').textContent = t.langLabel;
+    const sel = document.getElementById('langSelect');
+    sel.options[0].textContent = t.langZh;
+    sel.options[1].textContent = t.langEn;
+    sel.value = lang;
+  }
+  let langManuallySet = false; // 玩家在设置里手动选过就优先，自动检测只作初始默认值
+  document.getElementById('langSelect').addEventListener('change', function (e) {
+    langManuallySet = true;
+    applyLang(e.target.value);
+  });
+
+  // —— 自动语言：Poki 官方没有「国籍/国家码」接口，只提供 PokiSDK.getLanguage() ——
+  // 它同步返回小写基础语言码（en-US → en、pt-BR → pt）。按官方建议：
+  // 与游戏支持的语言比对，不支持的 fallback 到英文。这里支持 zh / en。
+  function baseLang(s) {
+    return String(s || '').toLowerCase().replace('_', '-').split('-')[0];
+  }
+  function detectAutoLanguage() {
+    let code = '';
+    try {
+      const sdk = window.PokiSDK;
+      if (sdk && typeof sdk.getLanguage === 'function') code = baseLang(sdk.getLanguage());
+    } catch (e) { /* SDK 不可用时走浏览器兜底 */ }
+    if (!code && typeof navigator !== 'undefined') {
+      const nav = (navigator.languages && navigator.languages.length)
+        ? navigator.languages[0] : navigator.language;
+      code = baseLang(nav);
+    }
+    return code === 'zh' ? 'zh' : 'en'; // 非中文玩家自动 English
+  }
+  function autoSelectLanguage() {
+    if (langManuallySet) return;
+    applyLang(detectAutoLanguage());
+  }
+  // 先按可用信息立刻定一次；Poki 上 SDK 初始化完成后再校正一次（失败也不影响游戏）
+  autoSelectLanguage();
+  try {
+    const sdk = window.PokiSDK;
+    if (sdk && typeof sdk.init === 'function') sdk.init().then(autoSelectLanguage, function () {});
+  } catch (e) { /* 无 SDK / 广告拦截：保持已选语言 */ }
+
+  function makeUnlucky() {
+    if (unlucky) return;
+    unlucky = true;
+    luckEnabled = true; // 拖过「不」字之后，才引入幸运值/血量设定
+    document.title = T().titleUn;
+    bigTitle.textContent = T().bigUn;
+    bigTitle.classList.add('unlucky');
+    treeName.textContent = T().treeNameUn;
+    neg.style.display = 'none'; // 拖拽后小标题里的「不」字直接消失
+    updateHud();
+    if (started) hud.style.display = 'block';
+  }
+  neg.addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    if (neg.setPointerCapture) neg.setPointerCapture(e.pointerId);
+    negDrag = { x: e.clientX, y: e.clientY };
+  });
+  neg.addEventListener('pointermove', function (e) {
+    if (!negDrag) return;
+    neg.style.transform = 'translate(' + (e.clientX - negDrag.x) + 'px,' +
+                                        (e.clientY - negDrag.y) + 'px)';
+  });
+  function endNegDrag(e) {
+    if (!negDrag) return;
+    const r = bigTitle.getBoundingClientRect();
+    const inside = e.clientX >= r.left - 20 && e.clientX <= r.right + 20 &&
+                   e.clientY >= r.top - 20 && e.clientY <= r.bottom + 20;
+    neg.style.transform = '';
+    negDrag = null;
+    if (inside) makeUnlucky();
+  }
+  neg.addEventListener('pointerup', endNegDrag);
+  neg.addEventListener('pointercancel', endNegDrag);
+
+  resize(); // 开始页期间只设画布尺寸，保持纯黑底
+})();
+</script>
+</body>
+</html>
