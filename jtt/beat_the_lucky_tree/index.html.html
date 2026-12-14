@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Beat the Lucky Tree</title>
+<title>幸运树</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { width: 100%; height: 100%; }
@@ -163,6 +163,9 @@
   // 让落地实体真正压进泥土表层，而不是整块悬在"地面线上方"造成浮空感。
   const GROUND_SINK = 6;
   function groundContact() { return tree.groundY + GROUND_SINK; }
+  // 树根的真实纵坐标（随整体下沉一起移动）：地下攻击都朝这里钻，不会浮在半空
+  function treeRootY() { return tree && tree.root ? tree.root.by1 : tree.groundY; }
+  function treeRootX() { return tree && tree.root ? tree.root.bx1 : canvas.width / 2; }
   // 所有特效只允许出现在地表接触线以上
   function aboveY(pad) { return groundContact() - (pad || 0); }
   function clampAbove(y, pad) { return Math.min(y, aboveY(pad)); }
@@ -201,6 +204,9 @@
   let raindrops = [];   // 蓝灰色细线雨滴
   let fireMotes = [];   // 火焰粒子 / 灭火时的水汽
   let rubStart = null;  // 在小草位置反复摩擦的手势
+  let rubTornado = null; // 地面以上「水平摩擦」手势：摩擦多久龙卷风就出现多久
+  let tornado = null;    // 当前这团灰色 3D 旋转漏斗
+  let sink = null;       // 龙卷风产生时：泥土挖坑 → 树掉进去 → 钢板封口
   const LUCK_MAX = 100, HP_MAX = 500;
   let luck = LUCK_MAX, hp = HP_MAX; // 幸运值 / 血量
   let luckEnabled = false; // 拖过「不」字之后才引入幸运值/血量设定
@@ -221,6 +227,22 @@
   let starFlights = [];  // 被点击后飞向幸运值条的黄色小星星
   let shake = 0, hudFlash = 0;
   let treeTopX = 0, treeTopY = 0, treeSpan = 0;
+  let treeShiftY = 0; // 树整体竖直位移累计（地陷下沉），所有判定与绘制共用同一套真实坐标
+  // 真正平移树的基准坐标 + 当前坐标 + 派生量：
+  // 命中几何、闪避、烟雾排斥、吹风避树、星星、导弹/巨石落点等判定都基于这些坐标，
+  // 因此一次平移即可让全部特效的判定区域同步跟随，而不是只挪绘制画面
+  function shiftTreeBy(dy) {
+    if (!tree || !tree.root || !dy) return;
+    treeShiftY += dy;
+    treeTopY += dy;
+    // 只平移纵坐标：横坐标一动不动，树垂直沉进坑里而不是斜着飘到坑外
+    (function walk(n) {
+      n.by1 += dy; n.by2 += dy;
+      n.y1 += dy; n.y2 += dy;
+      n.children.forEach(walk);
+    })(tree.root);
+    leaves.forEach(function (l) { l.by += dy; l.y += dy; });
+  }
   // 点击「开始」正式启动游戏时才抽种子；窗口缩放沿用同一棵，不重新抽
   let started = false, paused = false;
   let treeSeed = 0;
@@ -264,7 +286,7 @@
         });
       }
       grasses.push({ x: gx, y: groundY, blades: blades,
-                     burning: false, burnT: 0, moteTimer: 0 });
+                     burning: false, burnT: 0, moteTimer: 0, lean: 0 });
     }
     grassFire = null; rain = null; raindrops = []; fireMotes = [];
   }
@@ -275,7 +297,7 @@
   function igniteGrass() {
     if (grassFire || rain) return;
     for (let i = 0; i < grasses.length; i++) {
-      grasses[i].burning = false; grasses[i].burnT = 0; grasses[i].moteTimer = 0;
+      grasses[i].burning = false; grasses[i].burnT = 0; grasses[i].moteTimer = 0; grasses[i].lean = 0;
     }
     grassFire = { t: 0, front: 0, rained: false, extinguished: false };
   }
@@ -458,34 +480,74 @@
   }
 
   // —— 血量清零：禁止新特效与暂停，淡出 HUD，等旧动画结束 → 逐件解体 → 主干倒下 → 成功页 ——
-  function clearSceneFx() {
-    stars = []; rocks = []; winds = []; shards = []; sparks = []; smokeFields = [];
+  function clearSceneFx(keepStars) {
+    if (!keepStars) stars = []; // 死亡演出收尾保留星星，重开仍彻底清空
+    rocks = []; winds = []; shards = []; sparks = []; smokeFields = [];
     missiles = []; boulders = []; skyBoulders = []; swarmMissiles = [];
     drillers = []; dirtStones = []; dirtBlasts = []; dirtMotes = []; bigDrills = []; swarmDrills = [];
-    fallingParts = []; leafDrifts = []; regrowQueue = []; hitFx = []; starFlights = [];
+    fallingParts = []; leafDrifts = []; regrowQueue = []; hitFx = [];
+    if (!keepStars) starFlights = [];
     fireMotes = []; raindrops = []; rain = null; grassFire = null;
+    tornadoLeaves = []; torLeafTimer = 0; hitDripTimer = 0;
     for (let i = 0; i < grasses.length; i++) {
-      grasses[i].burning = false; grasses[i].burnT = 0; grasses[i].moteTimer = 0;
+      grasses[i].burning = false; grasses[i].burnT = 0; grasses[i].moteTimer = 0; grasses[i].lean = 0;
     }
     treeTremor = { t: 0, dur: 0, amp: 0 };
     treeSway = { t: 0, dur: 0, amp: 0 };
     treeFire = { t: 0, dur: 0 };
     shake = 0; hudFlash = 0; hud.classList.remove('hurt', 'lucky');
     swipeStart = null; dirtSwipeStart = null; rubStart = null;
+    rubTornado = null; tornado = null; sink = null;
+    if (treeShiftY) shiftTreeBy(-treeShiftY); // 清场/重开/死亡演出收尾：树回到原始坐标
   }
   // 旧动画是否全部结束（常驻的星星不算动画）
   function oldFxDone() {
     const arrays = [rocks, winds, shards, sparks, smokeFields,
       missiles, boulders, skyBoulders, swarmMissiles,
       drillers, dirtStones, dirtBlasts, dirtMotes, bigDrills, swarmDrills,
-      fallingParts, leafDrifts, regrowQueue, hitFx, starFlights, fireMotes, raindrops];
+      fallingParts, leafDrifts, hitFx, starFlights, fireMotes, raindrops,
+      tornadoLeaves]; // 不含 regrowQueue：死亡演出开始即取消长回动画，不再等它播完
     for (let i = 0; i < arrays.length; i++) if (arrays[i].length) return false;
-    if (rain || grassFire) return false;
-    if (grasses.some(function (g) { return g.burning; })) return false;
+    if (rain || grassFire || tornado) return false;
+    if (sink && sink.phase !== 'done') return false; // 地陷演出没结束不开始解体
+    if (grasses.some(function (g) { return g.burning || Math.abs(g.lean) > 0.02; })) return false;
     if (treeFire.t < treeFire.dur) return false;
     if (treeTremor.t < treeTremor.dur || treeSway.t < treeSway.dur) return false;
     if (shake > 0) return false;
     return true;
+  }
+  // 死亡动画开始：除龙卷风（含被卷入的树叶）和星星外，场上所有道具就地爆炸清场。
+  // 按 56px 网格聚合成一簇一个爆炸，避免成百上千个粒子各自放一个；先清空再生成，
+  // 保证爆炸产物（火花/碎片/闪光）不会被当成旧道具再次清掉，仍由 oldFxDone 等着播完。
+  function explodeAllProps() {
+    const above = [rocks, winds, shards, sparks, smokeFields, missiles, boulders,
+      skyBoulders, swarmMissiles, hitFx, fallingParts, leafDrifts,
+      fireMotes, raindrops];
+    const below = [drillers, dirtStones, dirtBlasts, dirtMotes, bigDrills, swarmDrills];
+    const cells = new Map();
+    function add(x, y, under) {
+      if (typeof x !== 'number' || typeof y !== 'number' || !isFinite(x) || !isFinite(y)) return;
+      const key = (under ? 'd' : 'u') + ':' + Math.floor(x / 56) + ':' + Math.floor(y / 56);
+      let c = cells.get(key);
+      if (!c) { c = { x: 0, y: 0, n: 0, under: under }; cells.set(key, c); }
+      c.x += x; c.y += y; c.n++;
+    }
+    above.forEach(function (a) { a.forEach(function (o) { add(o.x, o.y, false); }); });
+    below.forEach(function (a) { a.forEach(function (o) { add(o.x, o.y, true); }); });
+    above.forEach(function (a) { a.length = 0; });
+    below.forEach(function (a) { a.length = 0; });
+    // 取消还没播放完的「重新长出叶子/树枝」动画，不再等它们
+    regrowQueue.length = 0;
+    rain = null; grassFire = null;
+    for (let i = 0; i < grasses.length; i++) {
+      grasses[i].burning = false; grasses[i].burnT = 0; grasses[i].moteTimer = 0;
+    }
+    cells.forEach(function (c) {
+      const x = c.x / c.n, y = c.y / c.n;
+      if (c.under) explodeDirtStone({ x: x, y: Math.max(tree.groundY + 2, y) }, 1.2);
+      else spawnBlast(x, y);
+    });
+    return cells.size;
   }
   function startGameOver() {
     if (gameOver) return;
@@ -493,15 +555,17 @@
     goPhase = 'waitOld'; goT = 0; goFallAng = 0; goHudHidden = false;
     goQueue = []; goIdx = 0; goNextAt = 0;
     goFallDir = Math.random() < 0.5 ? -1 : 1; // 主干随机朝左或朝右倒
-    // 不清场：让场上旧动画自然播完，输入与暂停按钮已由 gameOver 禁用
-    swipeStart = null; dirtSwipeStart = null; rubStart = null;
+    // 星星与龙卷风保留；其余所有道具就地爆炸，爆炸特效播完再开始解体
+    explodeAllProps();
+    swipeStart = null; dirtSwipeStart = null; rubStart = null; rubTornado = null;
     document.getElementById('pauseBtn').style.display = 'none';
     hud.style.opacity = '0'; // 血量条等 HUD 淡出
   }
   // 解体队列：叶子先一片片掉，再让除最开始那根最粗主干外的所有枝条由末梢向内逐根脱落
   function buildDisassembleQueue() {
     const q = [];
-    const ls = leaves.slice();
+    // 只收当前真正在树上的枝叶（hidden 的保持隐藏与半长状态，不凭空变出来）
+    const ls = leaves.filter(function (l) { return !l.hidden; });
     for (let i = ls.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       const t = ls[i]; ls[i] = ls[j]; ls[j] = t;
@@ -509,17 +573,17 @@
     ls.forEach(function (l) { q.push({ kind: 'leaf', o: l }); });
     const bs = [];
     (function walk(n) {
-      if (n !== tree.root) bs.push(n); // 只有最开始那根最粗的枝条留着倒下
-      n.children.forEach(walk);
+      if (n !== tree.root && !n.hidden) bs.push(n); // 只有最开始那根最粗的枝条留着倒下
+      n.children.forEach(walk); // 隐藏枝的子枝仍要遍历，不漏掉可见部分
     })(tree.root);
     bs.sort(function (a, b) { return a.depth - b.depth; }); // 末梢 depth 小，先脱落
     bs.forEach(function (n) { q.push({ kind: 'branch', o: n }); });
     return q;
   }
   function startDisassemble() {
-    clearSceneFx(); // 等待超时才走到这里时，强制收尾
-    leaves.forEach(function (l) { l.hidden = false; l.grow = 1; });
-    (function walk(n) { n.hidden = false; n.grow = 1; n.children.forEach(walk); })(tree.root);
+    clearSceneFx(true); // 等待超时才走到这里时，强制收尾（星星保留）
+    // 「挺尸」：不再等长叶子/树枝的动画，枝叶冻结在死亡瞬间的状态；
+    // 绝不把之前被打掉/还没长回的枝叶强行恢复，解体只掉当前真正在树上的部分
     goQueue = buildDisassembleQueue();
     goIdx = 0; goT = 0; goNextAt = 0;
     goInterval = Math.min(0.02, GO_DIS_DUR / Math.max(1, goQueue.length));
@@ -641,11 +705,13 @@
   }
   // 导弹/点击/大钻头：真叶（导弹还含枝条）掉到地面，躺几秒消失，隔半秒后缓慢长回
   function pushFallingParts(parts, noRegrow, allowTrunk) {
+    // 树躲进地下后，被打掉的枝叶仍按「白线以上」规则落到地面上的对应位置
+    const dy0 = treeShiftY;
     parts.ls.forEach(function (l) {
       if (l.hidden) return;
       l.hidden = true;
       fallingParts.push({ kind: 'leaf', ref: l,
-        x: l.x, y: l.y, vx: (Math.random() - 0.5) * 60, vy: 20 + Math.random() * 50,
+        x: l.x, y: clampAbove(l.y - dy0, 12), vx: (Math.random() - 0.5) * 60, vy: 20 + Math.random() * 50,
         rot: l.rot, vr: (Math.random() - 0.5) * 6,
         rw: l.rw, rh: l.rh, green: l.green,
         noRegrow: !!noRegrow, phase: 'fall', lie: 0 });
@@ -657,7 +723,7 @@
       const cx = (n.x1 + n.x2) / 2, cy = (n.y1 + n.y2) / 2;
       const dx = (n.x2 - n.x1) / 2, dy = (n.y2 - n.y1) / 2;
       fallingParts.push({ kind: 'branch', ref: n,
-        x: cx, y: cy, dx: dx, dy: dy,
+        x: cx, y: clampAbove(cy - dy0, 12), dx: dx, dy: dy,
         vx: (Math.random() - 0.5) * 50, vy: 30 + Math.random() * 40,
         rot: 0, vr: (Math.random() - 0.5) * 5,
         width: n.width, isTrunk: n.isTrunk, depth: n.depth,
@@ -754,7 +820,8 @@
       } else {
         p.lie += dt;
         if (p.lie >= 2.5) {
-          if (!p.noRegrow && p.ref) regrowQueue.push({ ref: p.ref, wait: 0.5, grow: 0 });
+          // 死亡动画开始后取消一切「重新长出」，不再排队也不再等待
+          if (!gameOver && !p.noRegrow && p.ref) regrowQueue.push({ ref: p.ref, wait: 0.5, grow: 0 });
           fallingParts.splice(i, 1); // noRegrow：真叶永久隐藏，不会长回
         }
       }
@@ -895,6 +962,455 @@
     }
   }
 
+  // —— 水平摩擦地面以上：摩擦多久，龙卷风就出现多久 ——
+  // 几何模型：多个「底面半径不同的圆锥」重叠，每个圆锥的中轴都有一条 sin 弧度；
+  // 线条 = 各圆锥斜面上「平行于底面」的环向短弧（同一高度 u 上绕轴走一段），
+  // 弧度顺着所在圆锥的弧度：既贴合椭圆纬线本身，也跟随该层 sin 中轴的曲率方向。
+  // 无背景、无贯穿全高的长线；碎条按稳定伪随机高度/角度错开，分层按前后深度排序。
+  // —— 龙卷风产生时的地陷事件：泥土逐渐向下缺一个刚好装下树的矩形 →
+  // 树整体掉进去 → 灰黑钢板从天上突然掉下来封口 ——
+  const SINK_DIG = 1.6, SINK_DROP = 0.95, SINK_LID_V = 1600;
+  function startSink() {
+    const vb = viewBounds();
+    const b = treeBounds(); // 用树当前真实包围盒（枝条+叶片），刚好装下整棵树
+    const cx = (b.minX + b.maxX) / 2;
+    const half = Math.max(60, (b.maxX - b.minX) / 2 + 22);
+    const x1 = Math.max(vb.minX + 8, cx - half);
+    const x2 = Math.min(vb.maxX - 8, cx + half);
+    const depth = Math.max(140, tree.groundY - b.minY + 30); // 刚好装下整棵树高
+    sink = { phase: 'dig', x1: x1, x2: x2, digDepth: 0, maxDepth: depth,
+             dropDist: depth, treeY: 0, lidY: 0, lidH: 16, t: 0,
+             blasts: 0 };
+  }
+  function sinkCavityHit(x, y, r) {
+    const s = sink, gy = tree.groundY;
+    if (!s || s.digDepth <= 0) return false;
+    // 地下空腔 = [x1,x2] × [地面线, 地面线+已挖深度]
+    // 挖掘过程中留一点前沿余量，让挖掘面刚接近钻头就引爆；挖好/封口后精确判定空腔
+    const pad = s.phase === 'dig' ? 18 : 0;
+    return x + r >= s.x1 && x - r <= s.x2 &&
+           y + r >= gy && y - r <= gy + s.digDepth + pad;
+  }
+  // 空腔一旦形成就持续存在：大小钻头（含群体小钻头）一碰到就直接爆炸
+  function explodeDrillsInCavity(s) {
+    for (let i = drillers.length - 1; i >= 0; i--) {
+      const d = drillers[i];
+      if (d.state === 'dead') continue;
+      if (sinkCavityHit(d.x, d.y, 16)) {
+        explodeDirtStone({ x: d.x, y: d.y }, 1);
+        d.state = 'dead'; s.blasts++;
+      }
+    }
+    for (let i = bigDrills.length - 1; i >= 0; i--) {
+      const b = bigDrills[i];
+      if (b.state === 'dead') continue;
+      if (sinkCavityHit(b.x, b.y, 14 * b.scale + 10)) {
+        // 爆炸落在实际碰到空腔的尖端（而非贴屏幕底边的钻头中心）
+        explodeDirtStone({ x: b.x, y: b.y + Math.sin(b.heading) * 14 * b.scale }, 2.6);
+        b.state = 'dead'; s.blasts++;
+      }
+    }
+    for (let i = swarmDrills.length - 1; i >= 0; i--) {
+      const sw = swarmDrills[i];
+      if (sw.state === 'boom') continue;
+      if (sinkCavityHit(sw.x, sw.y, 14 * sw.scale)) {
+        explodeDirtStone({ x: sw.x, y: sw.y }, 0.9);
+        sw.state = 'boom'; s.blasts++;
+      }
+    }
+  }
+  function updateSink(dt) {
+    if (!sink) return;
+    const s = sink;
+    s.t += dt;
+    if (s.phase === 'reverse') {
+      // 模式a：由龙卷风消散进度驱动；模式b：由独立计时驱动同一套动画
+      if (s.autoRev !== undefined) {
+        s.autoRev = Math.min(1, s.autoRev + dt / TOR_DIE);
+        updateSinkReverse(s.autoRev);
+      }
+      return;
+    }
+    const rubbing = !!(rubTornado && rubTornado.active);
+    // 模式b：树在地下（或空腔形成中）时，幸运值用光 或 用户停止摩擦，
+    // 都像模式a那样正常播放返回地表的反向动画
+    if (luckEnabled && s.digDepth > 0 && (luck <= 0 || !rubbing)) {
+      startSinkReverse(); s.autoRev = 0; return;
+    }
+    // 模式b且幸运耗尽、仍在刮龙卷风：无法躲入地下，不推进任何挖坑/下沉
+    if (luckEnabled && luck <= 0) return;
+    if (s.digDepth > 0) explodeDrillsInCavity(s); // 每帧都检查，封口后同样生效
+    if (s.phase === 'dig') {
+      s.digDepth = Math.min(s.maxDepth,
+                            s.digDepth + dt * (s.maxDepth / SINK_DIG));
+      if (s.digDepth >= s.maxDepth) s.phase = 'drop';
+    } else if (s.phase === 'drop') {
+      const oldY = s.treeY;
+      s.treeY = Math.min(s.dropDist, s.treeY + dt * (s.dropDist / SINK_DROP));
+      shiftTreeBy(s.treeY - oldY); // 真实坐标逐帧下移：所有判定区域当帧同步
+      if (s.treeY >= s.dropDist) {
+        s.phase = 'lid';
+        s.lidY = viewBounds().minY - 60; // 从天上突然出现
+      }
+    } else if (s.phase === 'lid') {
+      const target = tree.groundY - s.lidH / 2; // 正好盖住坑口
+      s.lidY = Math.min(target, s.lidY + SINK_LID_V * dt);
+      if (s.lidY >= target) s.phase = 'done';
+    }
+  }
+  function sinkHole() { return sink && sink.digDepth > 0 ? sink : null; }
+  // 龙卷风消散时播放地陷的「相反动画」：封口钢板飞回天上 → 树沿原路升回地表
+  // → 泥土逐渐填回空腔（边缘钢板同步缩短）。进度由龙卷风消散时长驱动，真正同时开始/结束。
+  function startSinkReverse() {
+    if (!sink || sink.phase === 'reverse') return;
+    const s = sink;
+    s.revTreeY = s.treeY;      // 反向起点：当前已下沉量
+    s.revDig = s.digDepth;     // 反向起点：当前已挖深度
+    s.revLidY = s.lidY;       // 0 表示封口钢板还没出现过
+    s.phase = 'reverse';
+  }
+  function updateSinkReverse(rev) {
+    const s = sink;
+    if (!s || s.phase !== 'reverse') return;
+    rev = Math.max(0, Math.min(1, rev));
+    const seg = function (a, b) {
+      return Math.max(0, Math.min(1, (rev - a) / (b - a)));
+    };
+    // 1) 封口钢板先向上飞回天上（与龙卷风线条朝四面八方飞散同步）
+    if (s.revLidY > 0) {
+      const top = viewBounds().minY - 60;
+      s.lidY = s.revLidY + (top - s.revLidY) * seg(0, 0.35);
+    }
+    // 2) 树沿原路升回地表：真实坐标逐帧反平移，所有判定区域当帧同步
+    const ty = s.revTreeY * (1 - seg(0.1, 0.85));
+    shiftTreeBy(ty - s.treeY);
+    s.treeY = ty;
+    // 3) 泥土逐渐填回空腔；边缘钢板、铆钉、空腔引爆范围随之缩短
+    s.digDepth = s.revDig * (1 - seg(0.35, 1));
+    if (rev >= 1) {
+      if (treeShiftY) shiftTreeBy(-treeShiftY); // 精确归零，不留浮点残差
+      s.treeY = 0; s.digDepth = 0;
+      sink = null;
+    }
+  }
+  const UNDERGROUND_DRAIN = 4; // 模式b：树躲在地下时每秒缓慢消耗的幸运值
+  function drainLuckUnderground(dt) {
+    if (!luckEnabled || luck <= 0 || treeShiftY <= 0) return;
+    luck = Math.max(0, luck - UNDERGROUND_DRAIN * dt);
+    updateHud(); // 归零由 updateSink 触发反向动画回地表，不做瞬时复位
+  }
+
+  // —— 模式b：幸运值用光且正在刮龙卷风 ——
+  // 无法躲入地下（不再挖坑/下沉）、一直掉血、树叶粒子被卷入龙卷风
+  let tornadoLeaves = [], torLeafTimer = 0, hitDripTimer = 0;
+  const UNLUCKY_TORNADO_DPS = 16;
+  function updateUnluckyTornado(dt) {
+    if (!luckEnabled || luck > 0 || gameOver || !tornado) return;
+    if (!(rubTornado && rubTornado.active)) return; // 必须「正在刮」
+    hp = Math.max(0, hp - UNLUCKY_TORNADO_DPS * dt);
+    updateHud();
+    hudFlash = Math.max(hudFlash, 0.14);
+    hud.classList.add('hurt');
+    hitDripTimer += dt;
+    if (hitDripTimer > 0.4) { // 低频红色受击闪光，不每帧爆特效
+      hitDripTimer = 0;
+      spawnHitFx(treeTopX || canvas.width / 2, clampAbove(treeTopY + 30, 40));
+    }
+    spawnTornadoLeaves(dt);
+    if (hp <= 0) startGameOver();
+  }
+  function spawnTornadoLeaves(dt) {
+    torLeafTimer += dt;
+    if (torLeafTimer < 0.08) return;
+    torLeafTimer = 0;
+    const H = Math.min(600, Math.max(280, (groundContact() - 30) * 1.24)) * tornado.scale;
+    const cy = groundContact() - H * 0.5;
+    const n = 1 + (Math.random() < 0.5 ? 1 : 0);
+    for (let i = 0; i < n; i++) {
+      const src = leaves.length ? leaves[Math.floor(Math.random() * leaves.length)] : null;
+      const x0 = src ? src.x + (Math.random() - 0.5) * 30 : (treeTopX || canvas.width / 2);
+      const y0 = src ? clampAbove(src.y - treeShiftY + (Math.random() - 0.5) * 30, 20)
+                     : clampAbove(treeTopY, 20);
+      const r0 = Math.max(20, Math.abs(x0 - tornado.x));
+      tornadoLeaves.push({
+        x: x0, y: y0, cx: tornado.x, cy: cy,
+        r: r0, a: Math.atan2((y0 - cy) / 0.35, x0 - tornado.x),
+        spin: 2.4 + Math.random() * 2.2, shrink: 0.55 + Math.random() * 0.35,
+        rot: Math.random() * Math.PI * 2, rspin: (Math.random() - 0.5) * 8,
+        size: 4 + Math.random() * 3, t: 0, life: 1.4 + Math.random(),
+        color: Math.random() < 0.5 ? '#4f8a3a' : '#79b84a'
+      });
+    }
+    if (tornadoLeaves.length > 90) tornadoLeaves.splice(0, tornadoLeaves.length - 90);
+  }
+  function updateAndDrawTornadoLeaves(dt) {
+    for (let i = tornadoLeaves.length - 1; i >= 0; i--) {
+      const q = tornadoLeaves[i];
+      q.t += dt;
+      if (q.t >= q.life) { tornadoLeaves.splice(i, 1); continue; }
+      const k = q.t / q.life;
+      q.a += q.spin * dt;                        // 绕漏斗旋转
+      q.r = Math.max(4, q.r * (1 - q.shrink * dt)); // 向轴心卷入
+      if (tornado) q.cx += (tornado.x - q.cx) * Math.min(1, dt * 3);
+      q.x = q.cx + Math.cos(q.a) * q.r;
+      q.y = clampAbove(q.cy + Math.sin(q.a) * q.r * 0.35 - k * 40, q.size);
+      q.rot += q.rspin * dt;
+      ctx.save();
+      ctx.translate(q.x, q.y); ctx.rotate(q.rot);
+      ctx.globalAlpha = Math.min(1, (1 - k) * 1.4);
+      ctx.fillStyle = q.color;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, q.size, q.size * 0.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+  // 空腔「边形成边铺上钢板」：左右护壁与挖掘前沿的横梁长度严格等于当前挖深，
+  // 每帧跟随 digDepth 向下延伸，铆钉也随深度逐颗出现；配色与封口钢板一致
+  const STEEL_W = 9;
+  function drawSinkEdgeSteel(hole) {
+    if (!hole) return;
+    const gy = tree.groundY, d = hole.digDepth, w = STEEL_W;
+    const x1 = hole.x1, x2 = hole.x2, yb = gy + d;
+    ctx.save();
+    // 左右两侧护壁：从地面线一直铺到当前挖掘前沿
+    ctx.fillStyle = '#2b2f33';
+    ctx.fillRect(x1, gy, w, d);
+    ctx.fillRect(x2 - w, gy, w, d);
+    // 前沿横梁：随挖掘面同步下移，把两侧钢板连起来
+    ctx.fillRect(x1, yb - w, x2 - x1, w);
+    // 暗色描边，突出钢板厚度
+    ctx.strokeStyle = '#15181b'; ctx.lineWidth = 1.5;
+    ctx.strokeRect(x1, gy, w, d);
+    ctx.strokeRect(x2 - w, gy, w, d);
+    ctx.strokeRect(x1, yb - w, x2 - x1, w);
+    // 靠坑内的一条亮边
+    ctx.fillStyle = '#596169';
+    ctx.fillRect(x1 + w - 1.5, gy, 1.5, d);
+    ctx.fillRect(x2 - w, gy, 1.5, d);
+    ctx.fillRect(x1, yb - w, x2 - x1, 1.5);
+    // 铆钉：只铺到当前挖深，随空腔变深逐颗增加
+    ctx.fillStyle = '#3d4348';
+    for (let y = gy + 12; y < yb - 12; y += 26) {
+      ctx.fillRect(x1 + 3, y, 3, 3);
+      ctx.fillRect(x2 - 6, y, 3, 3);
+    }
+    for (let x = x1 + 12; x < x2 - 6; x += 26) {
+      ctx.fillRect(x, yb - 6, 3, 3);
+    }
+    ctx.restore();
+  }
+  // 灰黑色钢板：带一条亮边与铆钉，盖在坑口上
+  function drawSinkLid() {
+    const s = sink;
+    if (!s || (s.phase !== 'lid' && s.phase !== 'done' && s.phase !== 'reverse')) return;
+    if (s.phase === 'reverse' && !(s.revLidY > 0)) return; // 还没出现过封口钢板
+    if (!(s.lidY > 0)) return;
+    ctx.save();
+    ctx.fillStyle = '#2b2f33';
+    ctx.fillRect(s.x1, s.lidY, s.x2 - s.x1, s.lidH);
+    ctx.strokeStyle = '#15181b'; ctx.lineWidth = 2;
+    ctx.strokeRect(s.x1, s.lidY, s.x2 - s.x1, s.lidH);
+    ctx.fillStyle = '#596169';
+    ctx.fillRect(s.x1 + 2, s.lidY + 2, s.x2 - s.x1 - 4, 1.5);
+    ctx.fillStyle = '#3d4348';
+    for (let x = s.x1 + 12; x < s.x2 - 6; x += 26) {
+      ctx.fillRect(x, s.lidY + s.lidH - 6, 3, 3);
+    }
+    ctx.restore();
+  }
+
+  const TOR_LAYERS = 5;
+  const TOR_SPEED = [0.55, 0.80, 1.06, 1.34, 1.66]; // 各圆锥自转速度
+  const TOR_RS = [0.68, 0.82, 0.96, 1.10, 1.24];    // 各圆锥底面半径系数
+  const TOR_AX = [44, 60, 76, 92, 108];              // 各圆锥中轴 sin 幅度
+  const TOR_AW = [3.1, 4.3, 5.5, 6.7, 7.9];         // 各圆锥中轴 sin 空间频率
+  const TOR_AP = [0.0, 1.26, 2.51, 3.77, 5.03];     // 各圆锥中轴 sin 相位
+  function torHash(n) {
+    const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+    return s - Math.floor(s);
+  }
+  function tornadoHomeX() {
+    const vb = viewBounds();
+    const cx = treeTopX || canvas.width / 2;
+    const span = Math.max(120, treeSpan || 200);
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const x = cx + side * (span * 0.35 + Math.random() * span * 0.4);
+    return Math.max(vb.minX + 180, Math.min(vb.maxX - 180, x));
+  }
+  const TOR_GROW = 5.0;   // 持续摩擦：约 3.3 秒从初始尺寸长到极限
+  const TOR_DIE = 0.4;    // 停止摩擦：大小与透明度同步消退
+  function spawnTornado() {
+    // 拖过「不」字 = 树不再幸运：地陷/空腔/钢板/树入地这一整套机制全部禁用
+    // 模式a 或 模式b且幸运值还没用完：树躲到地下的动画有效；
+    // 模式b幸运耗尽时「无法躲入地下」，即使还在刮龙卷风也不启动地陷
+    if (!sink && !gameOver && (!luckEnabled || luck > 0)) startSink();
+    const x = tornadoHomeX();
+    const bits = [];
+    for (let k = 0; k < 300; k++) {
+      bits.push({
+        layer: Math.floor(torHash(k * 3 + 1) * TOR_LAYERS),
+        u: 0.03 + torHash(k * 5 + 2) * 0.94,      // 高度完全随机错开，不排成一行
+        a: torHash(k * 7 + 3) * Math.PI * 2,       // 角度随机错开
+        da: 0.78 + torHash(k * 11 + 4) * 0.98,    // 环向弧长（平行于底面绕轴走的角度）
+        rk: 0.72 + torHash(k * 17 + 6) * 0.34,    // 同层内圆锥半径的微小随机差
+        curve: torHash(k * 29 + 9) * 2 - 1,        // 稳定随机弯曲幅度
+        // 聚集/消散时从四面八方飞来/飞散的稳定随机方向与距离、以及飞行自转
+        fa: torHash(k * 31 + 10) * Math.PI * 2,
+        fd: 240 + torHash(k * 37 + 11) * 420,
+        spin: (torHash(k * 41 + 12) * 2 - 1) * 4.5,
+        jit: torHash(k * 19 + 7),
+        sh: torHash(k * 23 + 8)
+      });
+    }
+    return { x: x, vx: 0, bits: bits, phase: 0, life: 0, fade: 1, scale: 0.35,
+             asm: 0, dsp: 0,
+             swingPhase: Math.random() * Math.PI * 2,
+             swingOmega: 0.85 + Math.random() * 0.4 };
+  }
+  function updateAndDrawTornado(dt) {
+    // 必须一直摩擦：手指按住不动超过 280ms 就作废整个手势，龙卷风随之缩小消退
+    if (rubTornado && rubTornado.active &&
+        performance.now() - rubTornado.lastMove > 280) {
+      rubTornado = null;
+      swipeStart = null;
+      lastSwipeTime = performance.now();
+    }
+    const alive = !gameOver && rubTornado && rubTornado.active;
+    if (alive && !tornado) tornado = spawnTornado();
+    if (!tornado) return;
+    tornado.life += dt;          // 淡出阶段也继续扭动
+    tornado.phase += dt * 3.4;
+    if (alive) {
+      tornado.fade = Math.min(1, tornado.fade + dt / 0.12);
+      tornado.asm = Math.min(1, tornado.asm + dt / 0.55); // 线条从四面八方飞来汇聚
+      // 一直摩擦 → 尺寸同步变大，到极限后停住
+      tornado.scale = Math.min(1, tornado.scale + dt / TOR_GROW);
+      // 一直在树周围左右徘徊：绕树心缓慢正弦往复，带一点小噪声，限速追随不瞬移
+      const vb = viewBounds();
+      const home = treeTopX || canvas.width / 2;
+      const span = Math.max(120, treeSpan || 200);
+      const amp = Math.max(60, Math.min(span * 0.6,
+                    Math.min(home - vb.minX, vb.maxX - home) - 180));
+      const target = home + amp * Math.sin(tornado.life * tornado.swingOmega +
+                                          tornado.swingPhase);
+      tornado.vx += (target - tornado.x) * 3.4 * dt + (Math.random() - 0.5) * 14 * dt;
+      tornado.vx *= Math.pow(0.55, dt);
+      tornado.vx = Math.max(-150, Math.min(150, tornado.vx));
+      tornado.x += tornado.vx * dt;
+      tornado.x = Math.max(vb.minX + 180, Math.min(vb.maxX - 180, tornado.x));
+    } else {
+      // 停止摩擦亦然：大小与透明度一起同步消退，线条朝四面八方飞散
+      tornado.fade -= dt / TOR_DIE;
+      tornado.scale = Math.max(0, tornado.scale - dt / TOR_DIE);
+      tornado.dsp = Math.min(1, tornado.dsp + dt / TOR_DIE);
+      // 消散的同时，把地陷整套演出倒着播放一遍，让树重回地表
+      // （拖过「不」字后机制禁用：龙卷风只淡出，回升改由「幸运值用完」触发）
+      if (!luckEnabled) {
+        startSinkReverse();
+        tornado.revT = (tornado.revT || 0) + dt / TOR_DIE;
+        updateSinkReverse(tornado.revT);
+      }
+      if (tornado.fade <= 0 || tornado.scale <= 0) {
+        if (!luckEnabled) updateSinkReverse(1); // 收尾：保证树精确回到地表、空腔填平
+        tornado = null; return;
+      }
+    }
+    const F = tornado.fade, S = tornado.scale;
+    const disp = Math.max(1 - tornado.asm, tornado.dsp); // 0=已就位，1=完全散在四面八方
+    const yBot = groundContact() - 4;
+    const H = Math.min(600, Math.max(280, (groundContact() - 30) * 1.24)) * S; // 尺寸翻倍后再乘成长系数
+    const rBot = 10 * S, rTop = H * 0.30;
+    const life = tornado.life, phase = tornado.phase;
+    const radius = function (u) { return rBot + (rTop - rBot) * Math.pow(u, 1.15); };
+    // 每个圆锥体中轴各自的 sin 弧度：幅度/频率/相位按层不同，底部收敛到轴心
+    const axisPhase = function (u, L) {
+      return TOR_AW[L] * u + TOR_AP[L] + life * 0.9;
+    };
+    const axisL = function (u, L) {
+      return tornado.x + TOR_AX[L] * S * Math.sin(axisPhase(u, L)) * Math.pow(u, 1.3);
+    };
+    // 中轴弧度（sin 的曲率方向）：纬线短弧的鼓出方向要顺着它
+    const curvL = function (u, L) {
+      return -TOR_AX[L] * S * TOR_AW[L] * TOR_AW[L] *
+             Math.sin(axisPhase(u, L)) * Math.pow(u, 1.3);
+    };
+    // 圆锥斜面上的点：x 随角度余弦展开，y 用椭圆投影压扁
+    const point = function (a, u, r, ax) {
+      return [ax + Math.cos(a) * r, yBot - H * u + Math.sin(a) * r * 0.26];
+    };
+    ctx.save();
+    ctx.globalAlpha = F;
+    ctx.lineCap = 'round';
+    // 生成每帧的短线段：层级不同 → 旋转速度/半径系数/灰度不同，形成视差层次
+    const list = [];
+    for (let k = 0; k < tornado.bits.length; k++) {
+      const b = tornado.bits[k];
+      const L = b.layer;
+      const sp = TOR_SPEED[L], rs = TOR_RS[L] * b.rk;
+      const a = b.a + phase * sp + Math.sin(life * 2.2 + b.jit * 6.28) * 0.14;
+      const u = Math.max(0.015, Math.min(0.985,
+                        b.u + Math.sin(life * 0.9 + b.jit * 9) * 0.02));
+      const r = radius(u) * rs, ax = axisL(u, L);
+      const da = b.da / Math.max(1, r / 42); // 半径越大角度跨度越小，弧长保持适中
+      const am = a + da / 2;
+      // 平行底面：p、q、m 三者高度 u 完全相同，只在圆锥斜面上绕轴走
+      const p = point(a, u, r, ax);
+      const q = point(a + da, u, r, ax);
+      const m = point(am, u, r, ax);
+      const nl = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+      // 二次贝塞尔控制点取曲面真实中点外推：弧度先贴合该圆锥的椭圆纬线
+      const chordX = (p[0] + q[0]) / 2, chordY = (p[1] + q[1]) / 2;
+      let cpX = 2 * m[0] - chordX, cpY = 2 * m[1] - chordY;
+      // 再顺着「所在圆锥中轴的 sin 弧度」鼓出：曲率反号即弯曲方向翻转，
+      // 斜面上不同角度位置按 cos 加权，背面也随曲面自然弯
+      const cv = curvL(u, L);
+      const cs = Math.sign(cv) || 1;
+      const amp = (0.30 + Math.abs(b.curve) * 0.70) * Math.min(22 * S, nl * 0.45);
+      const wgt = 0.55 + 0.45 * Math.cos(am); // 恒正：背面也顺着同一曲率方向，只是幅度弱
+      cpX += cs * amp * wgt;
+      cpY += cs * amp * wgt * Math.sin(am) * 0.26;
+      // 聚集/消散：整条弧沿自己的稳定随机方向从四面八方飞来/飞散，并带飞行自转
+      let pp = [p[0], p[1]], qq = [q[0], q[1]], cc = [cpX, cpY];
+      if (disp > 0) {
+        const ox = disp * Math.cos(b.fa) * b.fd;
+        const oy = disp * Math.sin(b.fa) * b.fd;
+        pp[0] += ox; pp[1] += oy; qq[0] += ox; qq[1] += oy; cc[0] += ox; cc[1] += oy;
+        const rot = disp * b.spin, cs = Math.cos(rot), sn = Math.sin(rot);
+        const mx = (pp[0] + qq[0]) / 2, my = (pp[1] + qq[1]) / 2;
+        const spinPt = function (P) {
+          const dx = P[0] - mx, dy = P[1] - my;
+          P[0] = mx + dx * cs - dy * sn;
+          P[1] = my + dx * sn + dy * cs;
+        };
+        spinPt(pp); spinPt(qq); spinPt(cc);
+      }
+      const front = (Math.sin(a) + 1) / 2;
+      list.push({
+        layer: L, depth: Math.sin(a), p: pp, q: qq, cp: cc, bend: amp,
+        ellEx: [2 * (m[0] - chordX), 2 * (m[1] - chordY)], // 椭圆纬线本身的弧度
+        disp: disp, curv: cv, u: u, coneR: r,
+        // 背面（front≈0）同样清晰可见，只保留轻微明暗差维持 3D 前后感
+        shade: Math.round(132 + b.layer * 12 + b.sh * 26 + front * 40),
+        alpha: 0.26 + front * 0.20 + b.layer * 0.02,
+        w: (1.8 + front * 1.2 + b.layer * 0.16) * Math.max(0.45, S)
+      });
+    }
+    // 分层 + 组内按前后深度排序：背面线条先画、正面后画，两面都有清晰线条
+    list.sort(function (A, B) { return (A.layer - B.layer) || (A.depth - B.depth); });
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i];
+      ctx.beginPath();
+      ctx.moveTo(it.p[0], it.p[1]);
+      ctx.quadraticCurveTo(it.cp[0], it.cp[1], it.q[0], it.q[1]);
+      ctx.strokeStyle = 'rgba(' + it.shade + ',' + it.shade + ',' + it.shade + ',' +
+                        it.alpha.toFixed(3) + ')';
+      ctx.lineWidth = it.w;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function resize() {
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
@@ -906,6 +1422,7 @@
 
   function buildTree(seed) {
     const rng = makeRng(seed);
+    treeShiftY = 0; // 重建树先清零，末尾再补回当前下沉位移
     const groundY = canvas.height * (2 / 3);
     const trunkLen = Math.min(canvas.width, canvas.height) * 0.21;
     leaves = [];
@@ -968,6 +1485,8 @@
     for (let i = 0; i < ordered.length; i++) {
       ordered[i].fireTh = 0.05 + 0.9 * i / Math.max(1, ordered.length - 1);
     }
+    // 窗口缩放重建时，若树正在/已经下沉，按同一位移补回，不会跳回地面
+    if (sink && sink.treeY > 0) shiftTreeBy(sink.treeY);
   }
 
   function makeBranch(x, y, angle, length, depth, isTrunk, rng) {
@@ -1027,19 +1546,28 @@
     return out;
   }
 
+  // 星星的纵向范围跟随树：树在地上时仍只在地表以上；树沉入地下后改在坑内活动
+  function clampStarY(y, size) {
+    if (treeShiftY <= 0) return clampAbove(y, size * 2);
+    const bottom = sink ? tree.groundY + sink.digDepth : tree.groundY + treeShiftY;
+    return Math.max(groundContact() + size * 2,
+                    Math.min(bottom - size * 2, y));
+  }
   function spawnStar() {
     if (leaves.length === 0) return;
     const p = leaves[Math.floor(Math.random() * leaves.length)];
     const ang = Math.random() * Math.PI * 2;
     const speed = 6 + Math.random() * 10;
+    const size = 4 + Math.random() * 3;
     stars.push({
       x: p.x + (Math.random() - 0.5) * 20,
-      y: clampAbove(p.y + (Math.random() - 0.5) * 20, 20),
-      life: 0, maxLife: 6000 + Math.random() * 4000, size: 4 + Math.random() * 3,
+      y: clampStarY(p.y + (Math.random() - 0.5) * 20, size),
+      life: 0, maxLife: 6000 + Math.random() * 4000, size: size,
       rot: Math.random() * Math.PI * 2, spin: (Math.random() - 0.5) * 2.2,
       vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed - 4,
       driftPhase: Math.random() * Math.PI * 2, driftAmp: 4 + Math.random() * 8,
-      blinkPhase: Math.random() * Math.PI * 2
+      blinkPhase: Math.random() * Math.PI * 2,
+      treeShift: treeShiftY // 记录生成时树位移，之后每帧同步跟随
     });
   }
 
@@ -1074,29 +1602,84 @@
                    t: performance.now(), fired: false };
       return;
     }
+    // 草带以上（仍在地面线以上）的水平摩擦：按住来回擦多久，龙卷风就出现多久
+    rubTornado = { x: e.clientX, lastY: e.clientY, px: p.x,
+                   dir: 0, dist: 0, dyAcc: 0, reversals: 0, active: false,
+                   lastMove: performance.now() };
     swipeStart = { x: e.clientX, y: e.clientY, t: performance.now() };
   });
   // 在小草位置反复来回摩擦：累计距离 + 方向反转达到阈值就点燃草
   canvas.addEventListener('pointermove', function (e) {
-    if (!started || gameOver || !rubStart) return;
-    if (performance.now() - rubStart.t > 4000) { rubStart = null; return; }
+    if (!started || gameOver) return;
+    const now = performance.now();
+    if (rubStart) {
+      if (now - rubStart.t > 4000) { rubStart = null; }
+      else {
+        const p = canvasPos(e);
+        if (p.y >= tree.groundY - RUB_BAND - 16 && p.y <= tree.groundY + 12) {
+          const dx = e.clientX - rubStart.x;
+          if (Math.abs(dx) >= 1) {
+            rubStart.x = e.clientX;
+            rubStart.dist += Math.abs(dx);
+            const dir = Math.sign(dx);
+            if (rubStart.dir && dir !== rubStart.dir) rubStart.reversals++;
+            rubStart.dir = dir;
+            if (!rubStart.fired && rubStart.dist > 90 && rubStart.reversals >= 3) {
+              rubStart.fired = true;
+              lastSwipeTime = now;
+              igniteGrass();
+            }
+          }
+        }
+      }
+    }
+    if (!rubTornado) return;
     const p = canvasPos(e);
-    if (p.y < tree.groundY - RUB_BAND - 16 || p.y > tree.groundY + 12) return;
-    const dx = e.clientX - rubStart.x;
-    if (Math.abs(dx) < 1) return;
-    rubStart.x = e.clientX;
-    rubStart.dist += Math.abs(dx);
+    const dx = e.clientX - rubTornado.x;
+    const dy = e.clientY - rubTornado.lastY;
+    rubTornado.x = e.clientX;
+    rubTornado.lastY = e.clientY;
+    rubTornado.px = p.x;
+    if (p.y > tree.groundY) { if (!rubTornado.active) rubTornado = null; return; }
+    if (rubTornado.active) {
+      // 已激活：只有继续水平摩擦才续命，按住不动交给 idle 检测作废
+      if (Math.abs(dx) >= 1 && Math.abs(dx) > Math.abs(dy) * 1.3) rubTornado.lastMove = now;
+      return;
+    }
+    // 严格水平占优：纵向累计过大或单次竖向分量占优时，直接作废摩擦跟踪，
+    // 让 swipeStart 继续生效（上下滑动仍触发天降巨石，不会冒出龙卷风）
+    rubTornado.dyAcc += Math.abs(dy);
+    if (Math.abs(dy) > 45 ||
+        (rubTornado.dyAcc > 24 && rubTornado.dist < rubTornado.dyAcc * 1.4)) {
+      rubTornado = null;
+      return;
+    }
+    if (Math.abs(dx) < 1 || Math.abs(dx) <= Math.abs(dy) * 1.3) return;
+    rubTornado.lastMove = now; // 只有真正在水平摩擦才续命
+    rubTornado.dist += Math.abs(dx);
     const dir = Math.sign(dx);
-    if (rubStart.dir && dir !== rubStart.dir) rubStart.reversals++;
-    rubStart.dir = dir;
-    if (!rubStart.fired && rubStart.dist > 90 && rubStart.reversals >= 3) {
-      rubStart.fired = true;
-      lastSwipeTime = performance.now();
-      igniteGrass();
+    if (rubTornado.dir && dir !== rubTornado.dir) rubTornado.reversals++;
+    rubTornado.dir = dir;
+    if (!rubTornado.active && rubTornado.dist > 55 && rubTornado.reversals >= 1 &&
+        rubTornado.dist > rubTornado.dyAcc * 1.8) {
+      rubTornado.active = true;
+      swipeStart = null;      // 摩擦不算横滑，不召唤导弹
+      lastSwipeTime = now;    // 抑制松手误点击
+      tornado = spawnTornado(); // 拖过「不」字后龙卷风仍可用，只是不再触发地陷
     }
   });
+  function endRubTornado() {
+    const wasActive = rubTornado && rubTornado.active;
+    rubTornado = null;
+    if (wasActive) {
+      swipeStart = null;
+      lastSwipeTime = performance.now();
+    }
+    return wasActive;
+  }
   canvas.addEventListener('pointerup', function (e) {
     if (!started || gameOver) return;
+    if (endRubTornado()) return; // 水平摩擦结束：龙卷风随即消散，不触发滑动/点击
     if (rubStart) {
       if (rubStart.fired) lastSwipeTime = performance.now();
       rubStart = null;
@@ -1126,6 +1709,7 @@
     }
     swipeStart = null;
   });
+  canvas.addEventListener('pointercancel', function () { endRubTornado(); });
 
   // 玩家点击：地面线以下只交给钻头；其余点击特效的监测范围均在地面线以上
   canvas.addEventListener('click', function (e) {
@@ -1141,13 +1725,16 @@
         break; // 设定未引入：星星保留，点击照常走其它分支
       }
     }
-    if (my > tree.groundY) { spawnDriller(mx, my); return; } // 唯一的地面线以下例外：钻头
-    const b = treeBaseBounds();
+    const b = treeBaseBounds(); // 基于真实基准坐标，树沉到地下后包围盒也跟着下去
     const outside = mx < b.minX || mx > b.maxX || my < b.minY || my > b.maxY;
+    // 树已躲进地下时，点它所在的位置仍然让树闪避，不生成钻头；坑外泥土区才生成钻头
+    if (my > tree.groundY && outside) { spawnDriller(mx, my); return; }
     if (outside) { spawnRock(mx, my); return; }
     // 先让枝条瞬移躲开，再把「本次闪避的枝干」交给火花做避让
     const dodged = dodgeBranchAt(mx, my);
-    spawnSparks(mx, my, dodged); // 点击树：在点击位置炸开一团雾状爆炸火花
+    // 树已在地下：闪避仍作用于地下树身，但雾状火花/闪光/火星落在地面上
+    const onGround = treeShiftY > 0;
+    spawnSparks(mx, onGround ? tree.groundY - 6 : my, dodged, onGround);
   });
 
   // 树的静态包围盒（基于基准坐标，不受闪避瞬移影响）
@@ -1466,8 +2053,9 @@
   // 在点击位置炸开「一团雾状爆炸火花」：
   // 中心一闪 + 平滑向外扩散的柔边雾团 + 少量发光火星。烟雾本身自由扩散，不被任何力推走。
   // dodged 为本次闪避的枝干节点：由「烟雾排斥场」让这些枝干躲开烟雾。
-  function spawnSparks(x, y, dodged) {
-    y = clampAbove(y, 40); // 雾团/闪光膨胀后也不越过地表
+  function spawnSparks(x, y, dodged, onGround) {
+    // 树躲到地下时，点击树的粒子效果落在地面上；否则仍在点击位置
+    y = clampAbove(y, onGround ? 8 : 40); // 雾团/闪光膨胀后也不越过地表
     // 中心一闪（寿命缩短）
     sparks.push({
       type: 'flash', x: x, y: y, life: 0, maxLife: 0.12,
@@ -1505,7 +2093,7 @@
     // 枝干躲烟雾也算一次躲避，幸运耗尽就不再推开
     if (tryDodge(6)) {
       smokeFields.push({
-        x: x, y: clampAbove(y, 46), life: 0, maxLife: 0.45,
+        x: x, y: clampAbove(y, onGround ? 8 : 46), life: 0, maxLife: 0.45,
         maxRad: 42, rad: 0, dodged: dodged || []
       });
     }
@@ -1686,24 +2274,27 @@
   }
 
   // 巨石炸碎成很多个「点击生成那种」小石块：向上初速度 + 少量随机左右水平速度
-  function shatterSkyBoulder(bd) {
+  function shatterSkyBoulder(bd, mode) {
+    const land = mode === 'land'; // 树躲到地下后：巨石是落地摔碎，不是被导弹打碎
     const count = 11 + Math.floor(Math.random() * 4); // 缩减 1/3：11~14 块
     for (let i = 0; i < count; i++) {
       const ox = (Math.random() - 0.5) * bd.size * 1.5;
       const oy = (Math.random() - 0.5) * bd.size * 0.9;
       spawnRock(bd.x + ox, bd.y + oy, {
-        vx: (Math.random() < 0.5 ? -1 : 1) * (25 + Math.random() * 85),
-        vy: -(200 + Math.random() * 240),
+        vx: (Math.random() < 0.5 ? -1 : 1) *
+             (land ? 20 + Math.random() * 55 : 25 + Math.random() * 85),
+        vy: land ? -(80 + Math.random() * 150) : -(200 + Math.random() * 240),
         blowCost: 0 // 同一次化解的余波，不再重复消耗幸运值
       });
     }
-    spawnBlast(bd.x, bd.y);
+    if (land) spawnShatter(bd.x, bd.y); // 落地扬尘，不出现爆炸闪光
+    else spawnBlast(bd.x, bd.y);
   }
 
   // —— 点击泥土：三角形钻头「走一点转一点」式蛇形钻向树根（不留下任何痕迹） ——
   // 不用解析函数路径：每帧先转一点点、再沿当前朝向走一小步，纯增量动画驱动
   function spawnDriller(x, y) {
-    const tx = canvas.width / 2, ty = tree.groundY + 14;
+    const tx = treeRootX(), ty = treeRootY() + 14; // 目标始终是树根真实位置
     const dx = tx - x, dy = ty - y;
     const dist = Math.max(1, Math.hypot(dx, dy));
     const baseAng = Math.atan2(dy, dx);
@@ -1723,9 +2314,12 @@
   function spawnBigDriller(x) {
     const vb = viewBounds();
     const y = Math.min(vb.maxY, tree.groundY + (vb.maxY - tree.groundY) * 0.98);
-    const tx = canvas.width / 2, ty = tree.groundY + 14;
+    // 攻击目标始终是「树」的真实位置：地上时钻向树根，树躲进坑里后
+    // 坑底几乎贴着屏幕底部，改钻向坑内的树冠（仍有整段可见的向上路径）
+    const tx = treeRootX();
+    const ty = treeShiftY > 0 ? treeTopY + 30 : treeRootY() + 14;
     bigDrills.push({
-      x: x, y: y, heading: Math.atan2(ty - y, tx - x),
+      x: x, y: y, tx: tx, ty: ty, heading: Math.atan2(ty - y, tx - x),
       speed: 78 + Math.random() * 18,
       scale: 7, digPhase: Math.random() * 8,
       moteTimer: 0, swarmed: false, state: 'drill'
@@ -1861,6 +2455,7 @@
       d.ang = d.baseAng + dev;
       const step = d.speed * dt;
       d.x += Math.cos(d.ang) * step;
+      // 下限仍是地面线（不越到地面以上），目标点已随树根下沉，钻头会一路钻进坑里
       d.y = Math.max(tree.groundY + 6, d.y + Math.sin(d.ang) * step);
       d.proj = (d.x - d.sx) * d.ux + (d.y - d.sy) * d.uy;
       d.p = Math.min(1, Math.max(0, d.proj / d.dist));
@@ -1905,9 +2500,9 @@
       b.x += Math.cos(b.heading) * step;
       b.y = Math.max(tree.groundY + b.scale * 10 + 14,
                      b.y + Math.sin(b.heading) * step);
-      // 尖端距地面线/树根还有一点距离时触发，绝不碰到树
+      // 尖端距树根还有一点距离时触发，绝不碰到树（树根已随下沉移动）
       const tipY = b.y + Math.sin(b.heading) * 14 * b.scale;
-      if (!b.swarmed && tipY - tree.groundY <= 90) spawnSwarmDrills(b, vb);
+      if (!b.swarmed && Math.abs(tipY - b.ty) <= 90) spawnSwarmDrills(b, vb);
       if (b.swarmBoomed) {
         // 群体同一时刻抵达，一起把大钻头炸掉
         explodeDirtStone({ x: b.x, y: b.y }, 2.6);
@@ -2161,6 +2756,9 @@
     const dt = Math.min(0.05, (now - lastTime) / 1000 || 0);
     lastTime = now;
     updateGameOver(dt); // 血量清零后的固定演出流程
+    drainLuckUnderground(dt); // 模式b：树躲在地下时缓慢持续消耗幸运值
+    updateSink(dt);     // 龙卷风带来的挖坑/树下落/钢板封口与反向回升
+    updateUnluckyTornado(dt); // 模式b：幸运耗尽且正在刮龙卷风时持续掉血
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     // 游戏世界整体缩放居中；画布仍全屏，缩放后多出来的区域照常绘制
@@ -2177,8 +2775,26 @@
     }
 
     // 地面线以下：棕色泥土（背景，不参与任何特效逻辑）
+    // 地陷时把泥土挖掉一块矩形：左/右/底三块分绘，坑内保持纯黑底
+    const hole = sinkHole();
+    const gy = tree.groundY, bottom = vb.maxY;
     ctx.fillStyle = '#5a3a1c';
-    ctx.fillRect(vb.minX, tree.groundY, vb.maxX - vb.minX, vb.maxY - tree.groundY);
+    if (!hole) {
+      ctx.fillRect(vb.minX, gy, vb.maxX - vb.minX, bottom - gy);
+    } else {
+      const hx1 = hole.x1, hx2 = hole.x2, hd = gy + hole.digDepth;
+      ctx.fillRect(vb.minX, gy, hx1 - vb.minX, bottom - gy);
+      ctx.fillRect(hx2, gy, vb.maxX - hx2, bottom - gy);
+      if (hd < bottom) ctx.fillRect(hx1, hd, hx2 - hx1, bottom - hd);
+    }
+    // 静态颗粒用 evenodd 裁剪排除坑内区域
+    if (hole) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(vb.minX, gy, vb.maxX - vb.minX, bottom - gy);
+      ctx.rect(hole.x1, gy, hole.x2 - hole.x1, hole.digDepth);
+      ctx.clip('evenodd');
+    }
     ctx.fillStyle = '#402713';
     for (let i = 0; i < dirtSpecks.length; i++) {
       const s = dirtSpecks[i];
@@ -2195,15 +2811,38 @@
       ctx.ellipse(s.x, s.y, s.r, s.r * 0.55, 0, 0, Math.PI * 2);
       ctx.fill();
     }
+    if (hole) ctx.restore();
+    drawSinkEdgeSteel(hole); // 空腔边形成边铺上钢板（护壁与前沿横梁随挖深延伸）
 
-    // 地面小草：根部在地面线上、细长三角形叶片向上，几何风静态装饰
+    // 树已整体下移（真实坐标）：坑内部分单独补画一层，
+    // 与「地面以上」那层正好在接触线衔接，看起来是连续沉入坑里而非凭空消失
+    if (sink && sink.treeY > 0) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(sink.x1, groundContact(), sink.x2 - sink.x1,
+               Math.max(0, gy + sink.digDepth - groundContact()));
+      ctx.clip();
+      drawNode(tree.root);
+      ctx.restore();
+    }
+
+    // 地面小草：根部在地面线上、细长三角形叶片向上；龙卷风出现时朝它倾斜并被带过去一点
     for (let i = 0; i < grasses.length; i++) {
       const g = grasses[i];
+      let target = 0;
+      if (tornado) {
+        const dx = tornado.x - g.x;
+        const reach = Math.max(180, Math.min(520, (groundContact() - 30) * 0.9));
+        const near = Math.max(0, 1 - Math.abs(dx) / reach);
+        target = (dx >= 0 ? 1 : -1) * near * tornado.fade * tornado.scale * 0.6;
+      }
+      g.lean += (target - g.lean) * Math.min(1, dt * 6); // 平滑追随，龙卷风散去后自然回正
+      if (hole && g.x > hole.x1 && g.x < hole.x2) continue; // 坑口上的草已被挖掉
       for (let j = 0; j < g.blades.length; j++) {
         const bl = g.blades[j];
         ctx.save();
-        ctx.translate(g.x, g.y);
-        ctx.rotate(bl.tilt);
+        ctx.translate(g.x + g.lean * 9, g.y);
+        ctx.rotate(bl.tilt + g.lean * (0.9 + j * 0.12));
         const bh = bl.h * (0.92 + 0.08 * Math.sin(g.burnT * 7 + g.x));
         ctx.beginPath();
         ctx.moveTo(-bl.w, 0);
@@ -2256,7 +2895,7 @@
       ctx.stroke();
       ctx.restore();
     } else {
-      drawNode(tree.root);
+      drawNode(tree.root); // 树下沉中：这一层显示尚未没入坑口的部分
     }
     drawFallingParts(); // 解体掉落的树叶/树枝（落地躺几秒后消失，不跟树转）
     ctx.restore();
@@ -2264,6 +2903,8 @@
     updateAndDrawFireRain(dt, vb); // 草火 / 火焰粒子 / 灭火的雨
     updateAndDrawHitFx(dt);        // 挨打：红色闪光 / 扩散环 / 火星
     updateAndDrawStarFlights(dt);  // 被点击的小星星飞向右上角幸运值条
+    updateAndDrawTornado(dt);      // 水平摩擦多久，灰色 3D 漏斗就出现多久
+    updateAndDrawTornadoLeaves(dt); // 模式b幸运耗尽：树叶粒子被卷入龙卷风
 
     if (!gameOver) {
       starTimer += dt;
@@ -2275,8 +2916,12 @@
       const s = stars[i];
       s.life += dt;
       if (s.life >= s.maxLife) { stars.splice(i, 1); continue; }
+      // 树整体下沉/回升时星星同步跟随，点击收集判定也随真实坐标一起走
+      if (s.treeShift === undefined) s.treeShift = treeShiftY;
+      s.y += treeShiftY - s.treeShift;
+      s.treeShift = treeShiftY;
       s.x += (s.vx + Math.sin(s.driftPhase + s.life) * s.driftAmp) * dt;
-      s.y = clampAbove(s.y + (s.vy + Math.cos(s.driftPhase + s.life * 0.8) * s.driftAmp) * dt, s.size * 2);
+      s.y = clampStarY(s.y + (s.vy + Math.cos(s.driftPhase + s.life * 0.8) * s.driftAmp) * dt, s.size);
       s.rot += s.spin * dt;
       const k = s.life / s.maxLife;
       const blink = 0.5 + 0.5 * Math.sin(s.blinkPhase + s.life * 4);
@@ -2529,12 +3174,22 @@
         bd.vy += SKY_G * dt; // 下落明显放慢
         bd.y += bd.vy * dt;
         bd.rot += bd.spin * dt;
-        // 预测导弹抵达那一刻：巨石下缘将进入树冠顶部 60px 内，此时才召唤导弹。
-        // 用同一加速度预判，巨石全程不减速、不急停，导弹抵达时也不会让它碰到树。
-        const t = bd.tArrive;
-        const futureDrop = bd.vy * t + 0.5 * SKY_G * t * t;
-        if (bd.y + bd.size + futureDrop >= tb.minY - 60) {
-          spawnSwarm(bd);
+        if (treeShiftY > 0) {
+          // 树已躲到地下：不召唤群体导弹，巨石一路落到地面上摔成小石头
+          bd.y = clampAbove(bd.y, bd.size * 1.04);
+          if (bd.y >= aboveY(bd.size * 1.04) - 0.5) { // 已贴到地面接触线
+            shatterSkyBoulder(bd, 'land');
+            skyBoulders.splice(i, 1);
+            continue;
+          }
+        } else {
+          // 预测导弹抵达那一刻：巨石下缘将进入树冠顶部 60px 内，此时才召唤导弹。
+          // 用同一加速度预判，巨石全程不减速、不急停，导弹抵达时也不会让它碰到树。
+          const t = bd.tArrive;
+          const futureDrop = bd.vy * t + 0.5 * SKY_G * t * t;
+          if (bd.y + bd.size + futureDrop >= tb.minY - 60) {
+            spawnSwarm(bd);
+          }
         }
         if (bd.noBlock && hitTreeGeom(bd.x, bd.y, bd.size * 0.9, obstacles)) {
           // 没被群体导弹炸碎，且巨石实体真的撞上枝条/叶片
@@ -2666,6 +3321,7 @@
     ctx.restore(); // 解除「地表以上」裁剪
 
     drawDirtEvents(dt, vb); // 泥土里的钻头/石头/爆炸，只在地面线以下
+    drawSinkLid();          // 封口的灰黑钢板（从天上落到坑口）
 
     rafId = requestAnimationFrame(loop);
   }
@@ -2708,6 +3364,7 @@
     swipeStart = null;
     dirtSwipeStart = null;
     rubStart = null;
+    rubTornado = null; tornado = null;
     document.getElementById('pauseBtn').style.display = 'none';
     hud.style.display = 'none';
     document.getElementById('startScreen').style.display = 'flex';
@@ -2885,6 +3542,8 @@
     if (unlucky) return;
     unlucky = true;
     luckEnabled = true; // 拖过「不」字之后，才引入幸运值/血量设定
+    // 树不再幸运：地下机制在幸运值用完之前仍照常有效，只是树待在地下会缓慢扣幸运；
+    // 幸运值一归零，树立即重回地表
     document.title = T().titleUn;
     bigTitle.textContent = T().bigUn;
     bigTitle.classList.add('unlucky');
