@@ -324,7 +324,7 @@
 
   // —— 小草摩擦点火：从两边往中间逐渐着火；快烧到树时突然下雨灭火 ——
   const RUB_BAND = 64;       // 摩擦监测带高度（原 32，翻倍）
-  const QUAKE_LIFT = 34;     // 地震时树向上移动的一点点
+  const QUAKE_LIFT = 68;     // 地震时树向上移动的距离（原 34，翻倍）
   const QUAKE_IDLE = 280;    // 手指按住不动超过这么久就作废（与龙卷风一致）
   const QUAKE_LUCK_DRAIN = 10; // 模式b 地震且幸运没用完时每秒持续扣的幸运值
   const BURN_TIME = 7.6;     // 火从两边蔓延到中间（原 3.8，速度减半）
@@ -361,7 +361,26 @@
     });
   }
   const DEBRIS_BURN = 1.4;        // 残枝败叶烧一会儿就熄灭
+  const DEBRIS_RECOVER = 4.0;     // 模式c：烧焦后过这么久颜色变回原色（末尾 0.8s 渐变）
   const MODE_C_FIRE_LINGER = 3.0; // 模式c：草火铺满后再烧这么久自行熄灭，不下雨
+  // 焦黑计时：残骸不论在地面、漏斗里还是落地过程中都持续推进，到点恢复原色
+  function advanceDebrisChar(p, dt) {
+    if (!p || !p.burnt) return;
+    p.burntT = (p.burntT || 0) + dt;
+    if (p.burntT >= DEBRIS_RECOVER) { p.burnt = false; p.burntT = 0; }
+  }
+  // 原色 ↔ 焦黑按恢复进度混合；恢复后可再次被草火点燃，循环往复
+  function debrisColor(p) {
+    const base = p.kind === 'leaf' ? [30, p.green, 50]
+      : (p.isTrunk ? [107, 69, 31]
+         : (function () { const t = 1 - p.depth / MAX_DEPTH;
+                          return [110 + t * 40, 65 + t * 25, 28 + t * 10]; })());
+    const dark = p.kind === 'leaf' ? [58, 42, 30] : [44, 33, 25];
+    const k = p.burnt ? Math.max(0, Math.min(1, (DEBRIS_RECOVER - (p.burntT || 0)) / 0.8)) : 0;
+    return 'rgb(' + Math.round(base[0] + (dark[0] - base[0]) * k) + ',' +
+                    Math.round(base[1] + (dark[1] - base[1]) * k) + ',' +
+                    Math.round(base[2] + (dark[2] - base[2]) * k) + ')';
+  }
   let debrisIgniteT = 0;
   function updateAndDrawFireRain(dt, vb) {
     // 模式c：残枝败叶被燃烧中的草引燃（每 0.1s 扫一次，就近点燃）
@@ -983,29 +1002,18 @@
       if (p.burning) {
         p.burnT += dt;
         if (Math.random() < 0.22 && fireMotes.length < 340) spawnTreeFlame(p.x, p.y - 4);
-        if (p.burnT >= DEBRIS_BURN) { p.burning = false; p.burnt = true; }
-      }
+        if (p.burnT >= DEBRIS_BURN) { p.burning = false; p.burnt = true; p.burntT = 0; }
+      } else advanceDebrisChar(p, dt); // 焦黑一段时间后颜色变回来
       ctx.save();
       ctx.translate(p.x, p.y); ctx.rotate(p.rot);
       if (p.kind === 'leaf') {
-        let col = 'rgb(30,' + p.green + ',50)';
-        if (p.burnt) col = '#3a2a1e';
-        else if (p.burning) col = Math.sin(p.burnT * 30) > 0 ? '#ff8b32' : '#ffcf5a';
+        const col = p.burning ? (Math.sin(p.burnT * 30) > 0 ? '#ff8b32' : '#ffcf5a') : debrisColor(p);
         ctx.fillStyle = col;
         ctx.beginPath();
         ctx.ellipse(0, 0, p.rw, p.rh, 0, 0, Math.PI * 2);
         ctx.fill();
       } else {
-        let col;
-        if (p.burnt) col = '#2c2119';
-        else if (p.burning) col = Math.sin(p.burnT * 30) > 0 ? '#ff8b32' : '#ffcf5a';
-        else {
-          const t = 1 - p.depth / MAX_DEPTH;
-          col = p.isTrunk ? '#6b451f'
-            : 'rgb(' + Math.floor(110 + t * 40) + ',' +
-                       Math.floor(65 + t * 25) + ',' +
-                       Math.floor(28 + t * 10) + ')';
-        }
+        const col = p.burning ? (Math.sin(p.burnT * 30) > 0 ? '#ff8b32' : '#ffcf5a') : debrisColor(p);
         ctx.strokeStyle = col;
         ctx.lineWidth = p.width; ctx.lineCap = 'round';
         ctx.beginPath();
@@ -1189,7 +1197,10 @@
       }
     }
   }
-  function drawQuakeSpring() {
+  // cx/cy = 屏幕抖动量换算到世界坐标的补偿值：
+  // 弹簧画在「抖动层」里，底部 w=0 完全跟着抖动的地面，顶部 w=1 抵消抖动锚定静止的树，
+  // 中间按高度线性过渡，所以弹簧会被地面来回拉扯而树纹丝不动。
+  function drawQuakeSpring(cx, cy) {
     // 模式c 已无主干只弹遗骸；模式b 幸运耗尽可能从一开始就不弹弹簧，或扣光后逐渐收回
     if (!quake || !tree || modeC || !quake.springShow) return;
     const x = treeRootX();
@@ -1201,22 +1212,27 @@
     const body = len - lead * 2;
     const amp = 14;
     const wob = quake.ending ? 0 : Math.sin(quake.t * 46) * 1.8;
+    const pt = function (px, py) {
+      const w = Math.max(0, Math.min(1, (y0 - py) / len));
+      return [px - cx * w, py - cy * w];
+    };
     ctx.save();
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     ctx.beginPath();
-    ctx.moveTo(x, y0);
-    ctx.lineTo(x, y0 - lead);
+    let q = pt(x, y0); ctx.moveTo(q[0], q[1]);
+    q = pt(x, y0 - lead); ctx.lineTo(q[0], q[1]);
     for (let i = 1; i <= N; i++) {
       const t = i / N;
-      ctx.lineTo(x + amp * Math.sin(t * coils * Math.PI * 2) + wob * Math.sin(t * Math.PI * 5),
-                 y0 - lead - body * t);
+      q = pt(x + amp * Math.sin(t * coils * Math.PI * 2) + wob * Math.sin(t * Math.PI * 5),
+             y0 - lead - body * t);
+      ctx.lineTo(q[0], q[1]);
     }
-    ctx.lineTo(x, y1);
+    q = pt(x, y1); ctx.lineTo(q[0], q[1]);
     ctx.strokeStyle = '#4a5057'; ctx.lineWidth = 5; ctx.stroke();
     ctx.strokeStyle = '#adb5bc'; ctx.lineWidth = 2.4; ctx.stroke();
-    ctx.fillStyle = '#6f767d'; // 两端固定座
-    ctx.fillRect(x - 11, y0 - 3, 22, 6);
-    ctx.fillRect(x - 11, y1 - 3, 22, 6);
+    ctx.fillStyle = '#6f767d'; // 两端固定座：下座跟地面抖，上座跟树静止
+    q = pt(x, y0); ctx.fillRect(q[0] - 11, q[1] - 3, 22, 6);
+    q = pt(x, y1); ctx.fillRect(q[0] - 11, q[1] - 3, 22, 6);
     ctx.restore();
   }
 
@@ -1513,6 +1529,7 @@
       q.t += dt;
       // 模式c 卷起的残枝败叶保持原色原尺寸（不变黄、不缩小）；真叶才渐变
       if (!q.debris) q.yell = Math.min(1, q.yell + dt / 1.1);
+      else advanceDebrisChar(q.l, dt); // 漏斗里也照样计时恢复 burnt
       q.a += q.spin * dt;                          // 在龙卷风里绕轴公转（缩小 1/3 后）
       const S = tornado.scale;
       const H = Math.min(600, Math.max(280, (groundContact() - 30) * 1.24)) * S;
@@ -1544,6 +1561,7 @@
       const q = sweptFalling[i];
       q.t += dt;
       if (!q.noRegrow) q.yell = Math.min(1, q.yell + dt / 1.1); // 真叶才继续变棕黄
+      else advanceDebrisChar(q.l, dt); // 残骸飞散/落地期间也照样恢复 burnt
       if (q.phase === 'scatter') {
         // 沿自身运动方向直线飞散（带轻微阻尼），约 0.35 秒后再受重力下坠
         q.scatter += dt;
@@ -1562,8 +1580,19 @@
       } else {
         q.lie += dt;
         if (q.lie >= 0.9) {
-          q.l.sweeping = false;
-          if (!q.noRegrow) sweptRegrow.push(q.l); // 真叶才缓慢长回；残枝败叶直接消失
+          const l = q.l;
+          l.sweeping = false;
+          if (q.noRegrow) {
+            // 模式c 残枝败叶永不消失：落地后压平躺好，转回常驻 debris
+            l.x = q.x; l.y = aboveY(l.rh); l.rot = 0;
+            l.vx = 0; l.vy = 0; l.vr = 0;
+            if (l.kind === 'branch') {
+              const len = Math.hypot(l.dx, l.dy);
+              l.dx = len / 2 * (l.dx < 0 ? -1 : 1); l.dy = 0;
+              l.rh = Math.max(8, l.width / 2);
+            }
+            debris.push(l);
+          } else sweptRegrow.push(l); // 模式b 真叶才缓慢长回
           sweptFalling.splice(i, 1);
         }
       }
@@ -1578,20 +1607,21 @@
     ctx.translate(x, y); ctx.rotate(rot);
     ctx.globalAlpha = alpha;
     if (l.kind === 'branch') {
-      // 残枝：从棕色渐变到枯黄偏棕，焦黑过的保持炭色
-      const cr = l.burnt ? 58 : Math.round(107 + (158 - 107) * k);
-      const cg = l.burnt ? 42 : Math.round(69 + (108 - 69) * k);
-      const cb = l.burnt ? 30 : Math.round(31 + (46 - 31) * k);
-      ctx.strokeStyle = 'rgb(' + cr + ',' + cg + ',' + cb + ')';
+      // 残枝：模式c 保持原色（含焦黑恢复渐变）；模式a/b 的真叶链才走棕黄渐变
+      ctx.strokeStyle = k === 0 || l.depth !== undefined ? debrisColor(l)
+        : 'rgb(' + Math.round(107 + (158 - 107) * k) + ',' +
+                   Math.round(69 + (108 - 69) * k) + ',' +
+                   Math.round(31 + (46 - 31) * k) + ')';
       ctx.lineWidth = l.width * sc; ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(-l.dx * sc, -l.dy * sc); ctx.lineTo(l.dx * sc, l.dy * sc);
       ctx.stroke();
     } else {
-      const cr = Math.round(30 + (158 - 30) * k);   // 枯黄偏棕 rgb(158,108,46)
-      const cg = Math.round(l.green + (108 - l.green) * k);
-      const cb = Math.round(50 + (46 - 50) * k);
-      ctx.fillStyle = 'rgb(' + cr + ',' + cg + ',' + cb + ')';
+      // 模式c 残骸叶片：原色/焦黑恢复色；真叶才走绿 → 枯黄偏棕渐变
+      ctx.fillStyle = l.kind ? debrisColor(l)
+        : 'rgb(' + Math.round(30 + (158 - 30) * k) + ',' +
+                   Math.round(l.green + (108 - l.green) * k) + ',' +
+                   Math.round(50 + (46 - 50) * k) + ')';
       ctx.beginPath();
       ctx.ellipse(0, 0, l.rw * sc, l.rh * sc, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -1603,10 +1633,10 @@
       const q = sweptLeaves[i];
       drawSweptLeafShape(q.l, q.x, q.y, q.rot, Math.min(1, q.t * 6), q.yell);
     }
-    // 风停放下的真叶：落地躺 0.9 秒淡出后消失
+    // 真叶落地躺 0.9 秒淡出消失；模式c 残骸不淡出，落地后转回常驻 debris
     for (let i = 0; i < sweptFalling.length; i++) {
       const q = sweptFalling[i];
-      const a = q.phase === 'lie' ? Math.max(0, (0.9 - q.lie) / 0.5) : 1;
+      const a = q.phase === 'lie' && !q.noRegrow ? Math.max(0, (0.9 - q.lie) / 0.5) : 1;
       drawSweptLeafShape(q.l, q.x, q.y, q.rot, a, q.yell);
     }
   }
@@ -3443,7 +3473,7 @@
     // 背景改回纯黑：清屏后由 body 的黑色透出
     // 游戏世界整体缩放居中；画布仍全屏，缩放后多出来的区域照常绘制
     // 挨打时叠加一小段屏幕震动
-    const sh = shake > 0 ? shake / 0.3 * (quake && !quake.ending ? 9 : 5) : 0;
+    const sh = shake > 0 ? shake / 0.3 * (quake && !quake.ending ? 18 : 5) : 0;
     const shX = (Math.random() - 0.5) * sh, shY = (Math.random() - 0.5) * sh;
     // 屏幕颤抖只作用于「世界层」；树/弹簧/遗骸可临时切到无抖动层保持不跟震
     const withShake = function () {
@@ -3553,11 +3583,10 @@
     ctx.rect(vb.minX, vb.minY, vb.maxX - vb.minX, groundContact() - vb.minY);
     ctx.clip();
 
-    // 模式a（及模式b 幸运未耗尽）地震：屏幕抖、树与弹簧静止不动；
+    // 模式a（及模式b 幸运未耗尽）地震：屏幕抖、树静止不动；
     // 模式b 幸运耗尽地震：树跟着一起颤抖（沿用屏幕抖动层）
     const treeStill = quake && !quake.ending && !quakeDraining() && !modeC;
     if (treeStill) noShake();
-    drawQuakeSpring(); // 地震：树根与地面之间被拉伸的弹簧（树静止不动）
     updateDodge(dt);
     applySmokeRepel(dt); // 树枝躲避烟雾（烟雾自身不被推动）
     updateTreeReactions(dt); // 颤抖/摇晃/着火计时、掉落部件下坠与重新长出
@@ -3593,6 +3622,8 @@
     drawFallingParts(); // 解体掉落的树叶/树枝（落地躺几秒后消失，不跟树转）
     ctx.restore();
     if (treeStill) withShake();
+    // 弹簧画在抖动层：底部随地面抖，顶部按 shX/shY 的世界补偿锚定静止的树
+    drawQuakeSpring(treeStill ? shX / zoom : 0, treeStill ? shY / zoom : 0);
     const debrisStill = quake && !quake.ending && modeC; // 模式c 遗骸不跟震，改由地面弹跳
     if (debrisStill) noShake();
     updateAndDrawDebris(dt); // 模式c：死亡解体后常驻的残枝败叶
@@ -3600,7 +3631,12 @@
     updateAndDrawLeafDrifts(dt);   // 石头砸中时额外生成的飘落树叶粒子
     updateAndDrawFireRain(dt, vb); // 草火 / 火焰粒子 / 灭火的雨
     updateAndDrawHitFx(dt);        // 挨打：红色闪光 / 扩散环 / 火星
+    // 只要屏幕在颤（地震 / 受击 / 余震），星星都不跟着抖：飞行终点是固定的 HUD，
+    // 且点击判定用的也是无抖动层坐标，画在无抖动层反而更准
+    const starsStill = sh > 0;
+    if (starsStill) noShake();
     updateAndDrawStarFlights(dt);  // 被点击的小星星飞向右上角幸运值条
+    if (starsStill) withShake();
     updateAndDrawTornado(dt);      // 水平摩擦多久，灰色 3D 漏斗就出现多久
     updateAndDrawSweptLeaves(); // 模式b幸运耗尽：被龙卷风卷走的真叶
 
@@ -3609,7 +3645,8 @@
       if (starTimer > 1.5) { starTimer = 0; if (Math.random() < 0.6) spawnStar(); }
     }
 
-    // 星星
+    // 星星：地震时同样不跟屏幕抖（树沉入地下/回升仍按真实坐标同步）
+    if (starsStill) noShake();
     for (let i = stars.length - 1; i >= 0; i--) {
       const s = stars[i];
       s.life += dt;
@@ -3646,6 +3683,7 @@
       ctx.stroke();
       ctx.restore();
     }
+    if (starsStill) withShake();
 
     // 风线
     for (let i = winds.length - 1; i >= 0; i--) {
