@@ -13,7 +13,8 @@
    字体：内嵌 Chakra Petch 700（三引擎一致），回退黑体
    终态：动画一轮；四窗口链式展开后读取 list.txt；Index 缩进树（选中项与父链深红高亮、背景可拖）+ 自绘滚动条；
    Description 写入选中项内容、按钮上方按自动换行显示完整地址；address 为 null 时隐藏地址与 Open 按钮；
-   About 窗口顶部 Jtt logo + 当前目录 about.txt 正文；两种文件缺失共用平滑呼吸提示，同缺时上下排开；
+   About 窗口左对齐 Jtt logo + 略浅于背景的 ASCII 代码雨 + 当前目录 about.txt 正文；
+   两种文件缺失共用平滑呼吸提示，同缺时上下排开；各窗口在自身弹出阶段即开始渲染内容；
    缺失文件时屏幕正中黑/深红交替闪烁白字；加加速度减半、清空减加速度再翻倍；无上限；固定子步长；到位即停；屏幕外即删
    ============================================================ */
 
@@ -234,10 +235,12 @@ body {
     ['[+]focus.four.nav',         'Clicking any of the four nav items focuses its matching window, outside click releases'],
     ['[*]log.stream',           'Event driven, unbounded rate, no throttle'],
     ['[*]system.ready',         'Standing by, viewport idle until a new event arrives'],
-    ['[+]index.file.pending',     'list.txt is requested only after all four window animations complete'],
+    ['[+]index.file.pending',     'list.txt is requested when the Index window itself begins its expansion'],
     ['[+]index.file.format',      'Each non-empty line is name;description;address with leading-space indentation'],
     ['[+]index.tree.indent',      'Indentation stack infers depth, tabs expanded to two spaces, flexible width'],
-    ['[+]index.tree.expand',      'Clicking a parent row toggles expanded state and writes its description'],
+    ['[+]index.tree.expand',      'Every node starts collapsed; a parent needs a second click on the same row to toggle'],
+    ['[+]index.tree.firstclick',  'First click on a parent only selects it, highlights it and its ancestors, no expansion'],
+    ['[+]index.tree.secondclick', 'Second click on the already selected parent expands or collapses its children'],
     ['[+]index.tree.scrollbar',   'Canvas-drawn scrollbar: 7px track, draggable thumb, wheel and track paging'],
     ['[+]index.desc.write',       'Selected row description rendered into Description viewport with word wrap'],
     ['[+]index.tree.highlight',   'Selected item and its whole ancestor chain get deep red #310610 row backgrounds'],
@@ -253,15 +256,21 @@ body {
     ['[+]index.file.missing',     'Missing list.txt shows doubled white text on a tight cosine-pulsed black / deep red plate'],
     ['[+]index.file.silentpulse',  'Pulsing plate emits no per-phase entries, only the single missing-file event is logged'],
     ['[+]index.file.probe',       'XHR then fetch then iframe probe, all failures logged before error state'],
-    ['[+]about.file.pending',     'about.txt is requested only after all four window animations complete'],
+    ['[+]about.file.pending',     'about.txt is requested when the About window itself begins its expansion'],
     ['[+]about.file.probe',       'about.txt uses the same XHR then fetch then iframe probe chain as list.txt'],
     ['[+]about.file.loaded',      'about.txt character count, line count and resolving probe recorded in the log'],
     ['[+]about.file.missing',     'Missing about.txt uses the same white text, deep red / black pulsing plate and log'],
-    ['[+]about.window.logo',      'About viewport draws a centered Jtt logo in Chakra Petch 700 above the body text'],
+    ['[+]about.window.logo',      'About viewport draws a left-aligned Jtt logo in Chakra Petch 700 above the body text'],
+    ['[+]about.window.logo.size', 'About logo enlarged slightly to min(navSize times 2.3, content width times 0.27)'],
+    ['[+]index.tree.default',     'All 45 nodes start collapsed, only the 8 roots are visible until expanded'],
     ['[+]about.window.body',      'about.txt lines are word-wrapped and clipped to the About content area'],
     ['[+]about.window.empty',     'Empty about.txt still shows the Jtt logo, body area stays blank'],
     ['[+]error.plate.stack',      'When both files are missing the two pulsing white texts stack vertically at screen center'],
-    ['[+]error.plate.shared',     'Both plates share ERROR_MS, cosine breathing, deep red #310610 and no per-phase logs']
+    ['[+]error.plate.shared',     'Both plates share ERROR_MS, cosine breathing, deep red #310610 and no per-phase logs'],
+    ['[+]about.window.rain',      'ASCII code rain in #24282C under the About logo and body text'],
+    ['[+]about.window.rain.tone', 'Rain is slightly lighter than the #191C1F viewport background, low saturation kept'],
+    ['[+]about.window.rain.live', 'Code rain keeps the main loop rendering so each window draws as soon as it appears'],
+    ['[+]ui.window.render.chain', 'Each window renders on its own expansion phase, no blank wait for the whole chain']
   ];
   var S = 1, vw = 0, vh = 0, size = 0, spacing = 0;
   var safeTop = 0, headH = 0, headExt = 0, navH = 0, navSize = 0, navAsc = 0, navDesc = 0, navGap = 0, navPad = 0, navShift = 0;
@@ -290,6 +299,8 @@ body {
   var descText = '', descFrom = '', descAddr = '', descButton = null;
   var selectedNode = null;         // 选中项；其自身与整条祖先链显示深红背景
   var navigate = null;             // 可注入跳转函数，默认为 location.href
+  var RAIN_COLOR = '#24282C';           // 比窗口背景 #191C1F 略浅的低饱和灰 ASCII 代码雨
+  var rainCols = [], rainLast = 0, rainOn = false;
   var ERROR_TEXT = 'Can\u2019t Find Index File';
   var ABOUT_ERROR_TEXT = 'Can\u2019t Find About File';
   var ERROR_MS = 450;                     // 平滑呼吸半周期，全周期 900ms（两种缺失共用）
@@ -676,7 +687,7 @@ body {
         name: parts[0] || m[2],
         desc: parts.length >= 3 ? parts.slice(1, parts.length - 1).join(';') : (parts.length === 2 ? parts[1] : ''),
         addr: parts.length >= 3 ? parts[parts.length - 1] : '',
-        depth: 0, children: [], expanded: true, parent: null
+        depth: 0, children: [], expanded: false, parent: null  // 默认全部关闭
       };
       while (stack.length && stack[stack.length - 1].indent >= ind) { stack.pop(); }
       node.depth = stack.length;
@@ -780,21 +791,58 @@ body {
     }
   }
 
-  /* ---------- About 窗口：顶部 Jtt logo + 下方 about.txt 正文 ---------- */
+  /* ---------- About 窗口：ASCII 代码雨背景 + 左对齐 Jtt logo + about.txt 正文 ---------- */
+  function drawAboutRain(ix, iy, iw, ih, fpx) {
+    rainOn = true;                         // 主循环持续渲染，代码雨常驻
+    var cw = Math.max(7, Math.round(fpx * 0.9));
+    var cols = Math.max(1, Math.ceil(iw / cw));
+    if (rainCols.length !== cols) {
+      rainCols = [];
+      for (var c = 0; c < cols; c++) {
+        rainCols.push({ y: iy + Math.random() * ih, v: 26 + Math.random() * 52 });
+      }
+    }
+    var t = now();
+    var dt = rainLast ? Math.min(60, t - rainLast) : 16;
+    rainLast = t;
+    var lineH = Math.max(9, fpx * 1.35), trail = 16;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(ix, iy, iw, ih); ctx.clip();
+    ctx.fillStyle = RAIN_COLOR;
+    ctx.font = fontStr(fpx);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    var tick = Math.floor(t / 110);
+    for (var c2 = 0; c2 < rainCols.length; c2++) {
+      var col = rainCols[c2];
+      col.y += col.v * dt / 1000;
+      if (col.y - trail * lineH > iy + ih) { col.y = iy - Math.random() * lineH * 4; }
+      for (var r = 0; r < trail; r++) {
+        var yy = col.y - r * lineH;
+        if (yy < iy - lineH || yy > iy + ih + lineH) { continue; }
+        // 确定性伪随机 ASCII 可打印字符，缓慢变化不刺眼
+        var code = 33 + ((c2 * 131 + r * 57 + tick * 17) % 94);
+        ctx.fillText(String.fromCharCode(code), ix + 2 + c2 * cw, yy);
+      }
+    }
+    ctx.restore();
+  }
+
   function drawAboutContent(rx, ry, cw, ch) {
     var ix = rx + LOG_BW, iy = ry + LOG_BT;
     var iw = cw - LOG_BW * 2, ih = ch - LOG_BT - LOG_BW;
     if (iw <= 2 || ih <= 2) { return; }
+    var f = treeFont();
+    drawAboutRain(ix, iy, iw, ih, f.fpx);   // 背景层，位于 logo 与正文之下
     ctx.save();
     ctx.beginPath(); ctx.rect(ix, iy, iw, ih); ctx.clip();
-    var logoSize = Math.max(16, Math.min(navSize * 1.9, iw * 0.22));
+    var logoSize = Math.max(18, Math.min(navSize * 2.3, iw * 0.27));  // 稍微加大
     ctx.font = fontStr(logoSize);
     ctx.fillStyle = COLOR_TINT;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('Jtt', ix + iw / 2, iy + logoSize * 0.8);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('Jtt', ix + 3, iy + logoSize * 0.8);   // 与正文同一左边距
     var top = iy + logoSize * 1.75;
-    var f = treeFont();                       // 设置正文字体，wrapLines 依赖当前 ctx.font
     var lh = Math.max(12, Math.round(f.fpx * 1.7));
+    ctx.font = fontStr(f.fpx);             // 恢复正文字体供 wrapLines 使用
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = COLOR_TINT;
     var lines = [];
@@ -921,17 +969,21 @@ body {
     if (!v) { return; }
     var n = v.rows[Math.floor((y - v.iy + treeScroll) / v.lineH)];
     if (!n) { return; }
-    if (n.children.length) {
+    var again = (selectedNode === n);          // 同一父项的第二下才展开
+    if (n.children.length && again) {
       n.expanded = !n.expanded;
       appendLog('[+]index.tree.toggle', '"' + n.name + '" ' + (n.expanded ? 'expanded' : 'collapsed') +
-                ', ' + n.children.length + ' children');
+                ', ' + n.children.length + ' children, second click on selected row');
+    } else if (n.children.length) {
+      appendLog('[+]index.tree.firstclick', '"' + n.name + '" selected on first click, expansion deferred to second click');
     }
     selectedNode = n;
     descText = n.desc || ''; descFrom = n.name; descAddr = n.addr || '';
     var anc = 0, p = n.parent;
     while (p) { anc++; p = p.parent; }
     appendLog('[+]index.tree.select', '"' + n.name + '" selected, deep red highlight on item plus ' +
-              anc + ' ancestor(s), descChars=' + descText.length + ', address=' + (descAddr || 'none'));
+              anc + ' ancestor(s), descChars=' + descText.length + ', address=' + (descAddr || 'none') +
+              (again ? ', repeat selection' : ', first selection'));
     appendLog('[+]index.desc.write', '"' + n.name + '" description written to Description viewport, chars=' +
               descText.length + ', addr=' + (descAddr || 'none'));
     var fullAddr = resolvedDescAddr();
@@ -1336,10 +1388,13 @@ body {
     var el = now() - start;
     if (el >= DUR + LOG_DUR * (1 + CHAIN_DELAY * 3) && !finished) {
       finished = true;
-      requestIndex();                       // 四个窗口动画完毕后才读同目录文本
-      requestAbout();
+      requestAbout();                       // 兜底：链式结束仍未触发时才补请求
+      requestIndex();
     }
     var ph = phases(el), t = ph.t;
+    // 每个窗口一弹出就开始渲染自己的内容：对应文件请求与它的放大动画并行
+    if (ph.aboutP > 0 && !aboutRequested) { requestAbout(); }
+    if (ph.indexP > 0 && !indexRequested) { requestIndex(); }
 
     if (t > 0) { stage('[+]phase.fadein.begin', 'fadein', 'Fade-in entered at t=0.000, alpha ramping from 0'); }
     if (t >= 0.22) { stage('[+]phase.fadein.done', 'fadeinDone', 'Fade-in complete at t=0.220, alpha=1, deep gray Jtt visible'); }
@@ -1374,7 +1429,7 @@ body {
     pumpLog();
     stepLogScroll(el);
     // 定格且日志静止且无焦点变化时跳过重绘：不与点击争抢主线程，焦点切换无卡顿
-    var busy = !finished || logBuffer.length > 0 || logVel > 0 || indexError || aboutError;
+    var busy = !finished || logBuffer.length > 0 || logVel > 0 || indexError || aboutError || rainOn;
     if (busy || focusDirty) {
       render(t, ph);
       focusDirty = false;
