@@ -1,126 +1,1491 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Jtt</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-        body {
-            background: #000;
-            overflow: hidden;
-            font-family: 'Courier New', Courier, monospace;
-        }
-        canvas {
-            display: block;
-            position: fixed;
-            top: 0;
-            left: 0;
-            z-index: 0;
-        }
-        .center-text {
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -60%);
-            z-index: 10;
-            color: #0f0;
-            text-align: center;
-            pointer-events: none;
-            user-select: none;
-        }
-        .center-text h1 {
-            font-size: clamp(2rem, 8vw, 5rem);
-            font-weight: normal;
-            letter-spacing: 4px;
-            text-shadow: 0 0 10px #0f0, 0 0 20px #0f0, 0 0 40px #0f0;
-            animation: flicker 3s infinite alternate;
-        }
-        .center-text p {
-            font-size: clamp(0.8rem, 3vw, 1.5rem);
-            color: #0a0;
-            margin-top: 1rem;
-            opacity: 0.7;
-            letter-spacing: 2px;
-            animation: blink 1.5s step-end infinite;
-        }
-        @keyframes flicker {
-            0% { opacity: 0.95; text-shadow: 0 0 5px #0f0, 0 0 15px #0f0; }
-            100% { opacity: 1; text-shadow: 0 0 15px #0f0, 0 0 35px #0f0, 0 0 55px #0f0; }
-        }
-        @keyframes blink {
-            0%, 80% { opacity: 0.7; }
-            81%, 100% { opacity: 0.2; }
-        }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Jtt</title>
+<style>
+/* ============================================================
+   Jtt Logo 动画 · 纯 Canvas 实现
+   引擎兼容：WebKit(Safari) / Chromium(Chrome·Edge) / Gecko(Firefox)
+   交互：点击日志窗口或选项栏 Log 获得焦点，点击别处取消；动画只播一轮，不支持重播
+   字体：内嵌 Chakra Petch 700（三引擎一致），回退黑体
+   终态：动画一轮；四窗口链式展开后读取 list.txt；Index 缩进树（选中项与父链深红高亮、背景可拖）+ 自绘滚动条；
+   Description 写入选中项内容、按钮上方按自动换行显示完整地址；address 为 null 时隐藏地址与 Open 按钮；
+   About 窗口顶部 Jtt logo + 当前目录 about.txt 正文；两种文件缺失共用平滑呼吸提示，同缺时上下排开；
+   缺失文件时屏幕正中黑/深红交替闪烁白字；加加速度减半、清空减加速度再翻倍；无上限；固定子步长；到位即停；屏幕外即删
+   ============================================================ */
+
+/* Chakra Petch 700：方切角 / 机甲铭牌科幻工业风，仅 latin 子集，离线可用 */
+@font-face {
+  font-family: 'JttTech';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(data:font/woff2;base64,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) format('woff2');
+}
+
+html, body {
+  width: 100%; height: 100%; margin: 0; padding: 0;
+  background: #000; overflow: hidden;
+}
+body {
+  -webkit-tap-highlight-color: rgba(0,0,0,0);
+  -webkit-touch-callout: none;
+  -webkit-user-select: none; -moz-user-select: none; -ms-user-select: none; user-select: none;
+  touch-action: manipulation;
+}
+#stage {
+  display: block;
+  width: 100%; height: 100%;
+  outline: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+</style>
 </head>
 <body>
-    <canvas id="matrixCanvas"></canvas>
-    <div class="center-text">
-        <h1>&gt; JumperTT's Test Pages</h1>
-        <p>server online_</p>
-    </div>
-    <script>
-        const canvas = document.getElementById('matrixCanvas');
-        const ctx = canvas.getContext('2d');
+<canvas id="stage" role="img" aria-label="Jtt logo 动画"></canvas>
 
-        let width, height, columns, fontSize = 16;
-        const drops = [];
+<script>
+(function () {
+  'use strict';
 
-        // 仅使用 ASCII 可打印字符（字母、数字、常见符号）
-        const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*()_+-=[]{}|;':\",./<>?~`";
+  var cv = document.getElementById('stage');
+  var ctx = cv.getContext('2d');
+  if (!ctx) { return; }
 
-        function init() {
-            width = window.innerWidth;
-            height = window.innerHeight;
-            canvas.width = width;
-            canvas.height = height;
-            columns = Math.floor(width / fontSize);
-            for (let i = 0; i < columns; i++) {
-                drops[i] = Math.floor(Math.random() * -height / fontSize);
-            }
+  /* ---------- 参数 ---------- */
+  var TEXT = 'Jtt';
+  var WEIGHT = '700';                                     // 加粗
+  var FONT = 'JttTech, "SimHei", "黑体", "Heiti SC", "STHeiti", sans-serif'; // 回退黑体
+  var COLOR_BASE = '#3a3a3a';   // 深灰（初始）
+  var COLOR_TINT = '#9e9e9e';   // 浅灰（染色目标）
+  var DUR = 1400;               // logo + 导航时长（加速，时序比例不变）
+  var LOG_DUR = 480;           // 导航淡入后，日志窗口淡入+放大时长（加速）
+  var SHARPEN = 0.18;           // 边缘锐化强度（轻量卷积）
+  var NAV_BG = '#051518';      // 顶部选项框背景
+  var HEAD_TRAP = '#1F2328';   // 顶部中间倒梯形（由 #46453B 改为冷暗灰）
+  var HEAD_SIDE = '#310610';   // 左右各 1/10 区域
+  var HEAD_LEFT = 'Jtt';
+  var HEAD_RIGHT = 'Online';
+  var NAV_ITEMS = ['Index', 'Description', 'About', 'Log'];
+  var LOG_BG = '#191C1F';      // 日志窗口背景（饱和度再降，约 11%）
+  var LOG_BORDER = '#35373A';  // 日志窗口边框（饱和度再降，约 4.5%）
+  var LOG_BW = 4;              // 边框厚度
+  var LOG_BT = 17;             // 顶部边框厚度（兼作 Log 标题条）
+  var LOG_TAG = '#4a4a4a';    // 来源与类型（深灰）
+  var CHAIN_DELAY = 0.5;       // 每个窗口在前一个窗口动画进行到一半时启动（链式展开）
+  var LOG_ACC_TICK = 0.00013125;  // 加加速度：由 0.0002625 减半，入缓冲 +1 tick
+  var LOG_SUB_TICKS = 2;       // 常规减加速度 = 2 ticks = 0.0002625（保持不变）
+  var LOG_CLEAR_MULT = 6;      // 清空时减加速度：由 3 倍再翻倍到 6 倍，即减 12 ticks
+  var LOG_SUBSTEP = 4;         // 固定子步长（ms）：消除 dt 抖动被二次放大造成的一顿一顿
+  var LOG_BACKLOG = [
+    ['[+]system.boot',          'Document parsed, inline canvas stage resolved'],
+    ['[+]system.strict',        'IIFE entered, use strict enabled for all three engines'],
+    ['[+]system.ctx2d',         '2D context acquired, null-context guard passed'],
+    ['[=]engine.webkit',        'WebKit branch: webkitTransform / -webkit-keyframes not required, canvas path used'],
+    ['[=]engine.chromium',      'Chromium branch: PointerEvent available, rAF driven'],
+    ['[=]engine.gecko',         'Gecko branch: moz-prefixed CSS avoided, Uint8ClampedArray used'],
+    ['[=]engine.unified',       'Single render path shared, no UA sniffing performed'],
+    ['[+]meta.viewport',        'viewport-fit=cover set, width=device-width, initial-scale=1'],
+    ['[+]meta.theme',           'theme-color black, body background black, overflow hidden'],
+    ['[+]meta.title',           'Document title set to Jtt, lang zh-CN'],
+    ['[+]font.face',            '@font-face JttTech declared, woff2 latin subset inlined as data URI'],
+    ['[+]font.weight',          'font-weight 700 selected for bold industrial cut'],
+    ['[+]font.stack',           'Fallback chain: JttTech SimHei Heiti SC STHeiti sans-serif'],
+    ['[=]font.display',         'font-display swap, metrics reflow after document.fonts.load'],
+    ['[+]font.metric',          'measureText used for per-character advance, letterSpacing avoided'],
+    ['[+]font.kerning',         'Negative tracking applied manually, spacing = -0.04em of size'],
+    ['[+]canvas.dpr',           'devicePixelRatio clamped to 2, backing store scaled by S'],
+    ['[+]canvas.transform',     'setTransform(S,0,0,S,0,0) applied before all drawing'],
+    ['[+]canvas.csssize',       'CSS width/height pinned to innerWidth/innerHeight'],
+    ['[+]layout.vmin',          'size derived from min(vw,vh) * 0.10, clamped 36..130'],
+    ['[+]layout.navsize',       'navSize derived from vmin * 0.024, clamped 13..18'],
+    ['[+]layout.safearea',      'env(safe-area-inset-top) probed with temporary hidden div'],
+    ['[+]layout.probe',         'Probe node removed immediately after offsetHeight read'],
+    ['[+]layout.glyphbounds',   'actualBoundingBoxAscent/Descent aggregated over all nav items'],
+    ['[+]layout.fallback',      'Old-engine metric fallback 0.88/0.12 of navSize prepared'],
+    ['[+]layout.pady',          'Vertical padding computed, navShift lifts text to counter optical sag'],
+    ['[+]layout.center',        'Logo left = (vw - totalW)/2, cy = vh/2, boxH = size * 1.2'],
+    ['[+]color.base',           'Base glyph color #3a3a3a, deep gray for initial reveal'],
+    ['[+]color.tint',           'Tint target #9e9e9e, shallow gray, never pure white'],
+    ['[+]color.navbg',          'Nav band #051518, deep cyan-black'],
+    ['[+]color.headtrap',       'Center trapezoid #1F2328, cool desaturated dark gray'],
+    ['[+]color.headside',       'Side plates #310610, dark red, also used for focused title'],
+    ['[+]color.logbg',          'Log viewport background #191C1F, saturation reduced twice'],
+    ['[+]color.logborder',      'Log border #35373A, saturation reduced twice'],
+    ['[+]color.logtag',         'Log source/type column #4a4a4a, deep gray'],
+    ['[+]color.logmsg',         'Log message column inherits #9e9e9e shallow gray'],
+    ['[+]ease.curve',           'Cubic in-out easing 4t^3 / 1-(-2t+2)^3/2 shared by all phases'],
+    ['[+]time.dur',             'DUR = 1400ms, accelerated from 2100ms, phase ratios preserved'],
+    ['[+]time.logdur',          'LOG_DUR = 480ms for viewport fade-in plus nonlinear expansion'],
+    ['[+]phase.fadein',         '0..22% fade-in, alpha = ease(t/0.22)'],
+    ['[+]phase.dye',            '30..65% left-to-right clip sweep, ratio = ease((t-0.30)/0.35)'],
+    ['[+]phase.fadeout',        '78..100% fade-out, alpha = 1 - ease((t-0.78)/0.22)'],
+    ['[+]phase.nav',            'Nav/head alpha = ease((t-0.78)/0.22), synchronized with fade-out'],
+    ['[+]phase.window',         'Window p = (el-DUR)/LOG_DUR, e = ease(p), a = ease(min(1,p*1.25))'],
+    ['[+]draw.baselayer',       'drawLayer(COLOR_BASE, fade, 1) renders full glyph pass'],
+    ['[+]draw.tintlayer',       'drawLayer(COLOR_TINT, fade, dye) renders clipped tint pass'],
+    ['[+]draw.clip',            'ctx.clip() rectangle advances from left edge, no CSS mask used'],
+    ['[+]draw.stroke',          '0.5px same-color stroke tightens glyph edges'],
+    ['[+]draw.sharpen',         '3x3 convolution on logo bounding box only, SHARPEN = 0.18'],
+    ['[+]draw.sharpencopy',     'ImageData read into Uint8ClampedArray copy, serial pollution avoided'],
+    ['[+]draw.sharpenclamp',    'Channel values clamped 0..255 before putImageData'],
+    ['[+]head.band',            'Status band height = max(safeTop, max(8, navSize*0.58))'],
+    ['[+]head.tilt',            'Trapezoid sides tilted 10deg from vertical, inset = (headH+headExt)*tan(10deg)'],
+    ['[+]head.ext',             'headExt = 1px, trapezoid dips 1px into the nav band'],
+    ['[+]head.draworder',       'Nav drawn first, status band second, dip remains visible'],
+    ['[+]head.sidefill',        'Entire band filled #310610 before trapezoid, no black residue'],
+    ['[+]head.left',            'Left plate text Jtt, single line, glyph bounds centered'],
+    ['[+]head.right',           'Right plate text Online, single line, glyph bounds centered'],
+    ['[+]head.sidetext',        'Side text size driven by band height, width acts only as upper bound'],
+    ['[+]nav.items',            'Four left-aligned items: Index Description About Log'],
+    ['[+]nav.gap',              'navGap = navSize * 1.8, no equal distribution'],
+    ['[+]nav.pad',              'navPad = navSize left inset'],
+    ['[+]nav.center',           'Alphabetic baseline derived from max ascent/descent across items'],
+    ['[+]nav.focusbg',          'Focused Log item background = COLOR_TINT, ink bounds plus 1px only'],
+    ['[+]nav.focusfg',          'Focused Log item foreground switched to #ffffff'],
+    ['[+]log.region',           'Viewport occupies left 1/4 width below nav band, full remaining height'],
+    ['[+]log.border',           'Border 4px on sides/bottom, top border 17px acts as title strip'],
+    ['[+]log.bordertech',       'Border painted as solid rect, inner background inset, thickness not scaled'],
+    ['[+]log.expand',           'cw = w*e, ch = h*e, rect anchored at region center'],
+    ['[+]log.fade',             'Whole viewport globalAlpha = a, fade-in slightly ahead of expansion'],
+    ['[+]log.clip',             'Title and content clipped to current rect during expansion'],
+    ['[+]log.title',            'Log label centered in 17px strip by glyph bounds'],
+    ['[+]log.titlefocus',       'Focused title gets #310610 block behind the label'],
+    ['[+]log.columns',          'Content split at 1/3 : 2/3 of inner width'],
+    ['[+]log.font',             'Both columns share one font size, no per-column scaling'],
+    ['[+]log.wrap',             'Source tags wrap at dot boundaries, messages wrap at word boundaries'],
+    ['[+]log.hardwrap',         'Overlong tokens split by character to fit column exactly'],
+    ['[+]log.continuation',     'Continuation lines leave the opposite column blank'],
+    ['[+]log.rowheight',        'Row height = max(left lines, right lines) * logLineH plus small gap'],
+    ['[+]log.append',           'Each new entry appends a block and raises the scroll target'],
+    ['[+]log.scroll',           'Scroll offset eases toward target, converges and halts when idle'],
+    ['[+]log.noidle',           'No periodic drift: zero new entries means zero scrolling'],
+    ['[+]log.viewport',         'Only visible rows are drawn, content clipped to inner rect'],
+    ['[+]log.reflow',           'Resize rebuilds all blocks from raw entries, keeps bottom anchor'],
+    ['[+]input.pointer',        'PointerEvent preferred, touchstart/mousedown fallback'],
+    ['[+]input.dedup',          '250ms dedupe between touch and synthesized click'],
+    ['[+]input.coords',         'Client coords mapped through getBoundingClientRect and vw/r.width'],
+    ['[+]input.touchaction',    'touch-action manipulation removes mobile tap delay'],
+    ['[+]input.noreplay',       'No keyboard replay, no animation restart on any input'],
+    ['[+]focus.system',         'Focus state drives title block, nav item colors and log entries'],
+    ['[+]focus.hitwin',         'Hit test uses current expanded rect, valid during animation'],
+    ['[+]focus.hitnav',         'Hit test uses cached Log ink rect plus tolerance for font drift'],
+    ['[+]focus.dirtyflag',      'Focus change sets focusDirty, final frame drawn once on next rAF tick'],
+    ['[+]focus.outside',        'Clicking any other region releases focus immediately'],
+    ['[+]frame.raf',            'requestAnimationFrame kept alive to service log appends only'],
+    ['[+]frame.oneround',       'Logo, nav and window phases still play exactly one round'],
+    ['[+]frame.phases',         'Main rAF loop recomputes t, logP and descP from elapsed, never resets start'],
+    ['[=]compat.pointer',       'window.PointerEvent feature-detected, no prefixed aliases'],
+    ['[=]compat.fonts',         'document.fonts.load used when present, else ready promise'],
+    ['[=]compat.performance',   'performance.now preferred, Date.getTime fallback'],
+    ['[=]compat.imagedata',     'No new ImageData constructor, putImageData on existing object'],
+    ['[=]compat.clamp',         'Uint8ClampedArray and isFinite guards for old engines'],
+    ['[=]compat.resize',        'resize and orientationchange trigger layout plus final repaint'],
+    ['[*]log.detail',           'Every phase, color, metric, branch and input path recorded verbosely'],
+    ['[+]log.stream.nointerval',  'Backlog drained in one pass, no hard interval, entries emit as fast as they arrive'],
+    ['[+]log.buffer.push',        'New entry appended to logBuffer before it is displayed'],
+    ['[+]log.accel.tick',         'LOG_ACC_TICK = 0.00013125 px per ms squared, add acceleration halved from 0.0002625'],
+    ['[+]log.accel.nocap',        'No acceleration ceiling: logAccelStep grows with every buffered entry'],
+    ['[+]log.vel.nocap',          'No velocity ceiling: logVel integrates logAccel without any clamp'],
+    ['[+]log.accel.add',          'Each buffer push adds exactly 1 tick = LOG_ACC_TICK'],
+    ['[+]log.accel.integrate',    'logVel integrates logAccel over dt, no cap and no preset easing curve'],
+    ['[+]log.accel.remove',       'Each fully displayed entry subtracts LOG_SUB_TICKS = 2 ticks = 0.0002625'],
+    ['[+]log.accel.integer',      'Acceleration held as integer ticks, no floating point drift'],
+    ['[+]log.accel.clearx6',      'LOG_CLEAR_MULT = 6, doubled from 3: clearing subtracts 12 ticks = 0.001575'],
+    ['[+]log.accel.negative',     'Heavy subtraction drives logAccel negative, giving a brief braking acceleration'],
+    ['[+]log.accel.recover',      'Next push clamps any negative tier back to zero before adding one tick'],
+    ['[+]log.buffer.showat',      'Full display tested by logScroll >= endY - logViewH'],
+    ['[+]log.buffer.reflow',      'Resize recomputes buffer endY from rebuilt block heights'],
+    ['[+]log.anim.softland',      'Final step shortens to remaining distance, no overscroll'],
+    ['[+]log.buffer.nocap',       'Buffer has no upper limit, every entry contributes one acceleration unit'],
+    ['[+]log.limits.none',        'Neither acceleration nor velocity has a cap or upper bound anywhere in the loop'],
+    ['[+]log.prune.offscreen',    'Entries scrolled above the viewport are deleted, not retained as history'],
+    ['[+]log.prune.rebase',       'Prune subtracts block height from logTotalH, logScroll and every buffer endY'],
+    ['[+]log.anim.hardstop',      'Velocity snaps to zero only when logBuffer empties, no decay phase'],
+    ['[+]log.anim.nostutter',     'Buffer nonempty keeps velocity alive across frames, continuous stream never restarts from zero'],
+    ['[+]log.anim.framegate',     'Hard stop tested once per frame at frame start, not inside sub-steps'],
+    ['[+]log.anim.brakeonly',     'Negative acceleration acts as brake only, logVel floored at zero, no backward scroll'],
+    ['[+]log.anim.framezero',     'Frame gate also zeroes the acceleration tier, no negative residue across idle'],
+    ['[+]log.anim.brakepulse',    'Negative tier brakes for exactly one sub-step then clears, never accumulates'],
+    ['[+]event.focus.instant',    'Focus change marks dirty only, drawn on next rAF frame, no synchronous repaint stalls'],
+    ['[+]event.focus.nogate',     'Pointer path has no time gate at all, rapid focus switching is never swallowed'],
+    ['[+]render.idle.skip',       'Finished idle frames skip render when log is still and focus unchanged'],
+    ['[+]log.anim.framerate',     'dt clamped to 64ms for WebKit Chromium Gecko parity'],
+    ['[+]log.substep.unit',       'LOG_SUBSTEP = 4ms fixed sub-step, frame dt split into equal slices'],
+    ['[+]log.substep.linear',     'Velocity integration and displacement both use sub-step dt, no quadratic dt jitter'],
+    ['[+]log.substep.smooth',     'Prune and full-display checks run per sub-step, no multi-row jump inside one frame'],
+    ['[+]ui.window.description',  'Description viewport placed at top-left of the right-side 2x2 grid'],
+    ['[+]ui.window.gap',         'WIN_GAP = 1px black seam between adjacent window cells, borders kept intact'],
+    ['[+]ui.window.description.half', 'Description starts its fade-in and expansion at Log expansion 50 percent'],
+    ['[+]ui.window.description.empty', 'Description shows frame and title only, content pending'],
+    ['[+]ui.window.about',        'About viewport placed at bottom-left of the right-side 2x2 grid, directly under Description'],
+    ['[+]ui.window.about.half',   'About starts its fade-in and expansion at Description expansion 50 percent'],
+    ['[+]ui.window.about.empty',  'About shows frame and title only, content pending'],
+    ['[+]ui.window.index',        'Index viewport covers the remaining right-side cells (1,0) and (1,1) merged'],
+    ['[+]ui.window.index.half',   'Index starts its fade-in and expansion at About expansion 50 percent'],
+    ['[+]ui.window.index.empty',  'Index shows frame and title only, content pending'],
+    ['[+]ui.window.chain',        'CHAIN_DELAY = 0.5, four windows expand in a staggered Log-Description-About-Index chain'],
+    ['[+]ui.window.chain.end',    'Chain completes at DUR + LOG_DUR times (1 + 3 times CHAIN_DELAY)'],
+    ['[+]focus.four.windows',     'WIN_KEYS = Log, Description, About, Index, all share the original Log focus system'],
+    ['[+]focus.four.nav',         'Clicking any of the four nav items focuses its matching window, outside click releases'],
+    ['[*]log.stream',           'Event driven, unbounded rate, no throttle'],
+    ['[*]system.ready',         'Standing by, viewport idle until a new event arrives'],
+    ['[+]index.file.pending',     'list.txt is requested only after all four window animations complete'],
+    ['[+]index.file.format',      'Each non-empty line is name;description;address with leading-space indentation'],
+    ['[+]index.tree.indent',      'Indentation stack infers depth, tabs expanded to two spaces, flexible width'],
+    ['[+]index.tree.expand',      'Clicking a parent row toggles expanded state and writes its description'],
+    ['[+]index.tree.scrollbar',   'Canvas-drawn scrollbar: 7px track, draggable thumb, wheel and track paging'],
+    ['[+]index.desc.write',       'Selected row description rendered into Description viewport with word wrap'],
+    ['[+]index.tree.highlight',   'Selected item and its whole ancestor chain get deep red #310610 row backgrounds'],
+    ['[+]index.tree.bgdrag',      'Index background can be dragged directly to pan, no scrollbar thumb grab required'],
+    ['[+]index.tree.bgdrag.ratio','Background pan is 1:1 and reverse to pointer delta, clamped to maxScroll'],
+    ['[+]index.tree.clickgate',   'Selection fires on pointer up only when the press did not become a drag'],
+    ['[+]index.desc.button',      'Description with a non-null address shows a bottom deep red Open button'],
+    ['[+]index.desc.address',     'Open button navigates to the selected node address'],
+    ['[+]index.desc.address.root','Address starting with slash resolves as a root-relative path on this host'],
+    ['[+]index.desc.address.full', 'Resolved full address is drawn in one clipped line right above the Open button'],
+    ['[+]index.desc.address.wrap',  'Full resolved address wraps into multiple lines, every character kept, no ellipsis'],
+    ['[+]index.desc.address.null',  'Address field null or empty hides both the address lines and the Open button'],
+    ['[+]index.file.missing',     'Missing list.txt shows doubled white text on a tight cosine-pulsed black / deep red plate'],
+    ['[+]index.file.silentpulse',  'Pulsing plate emits no per-phase entries, only the single missing-file event is logged'],
+    ['[+]index.file.probe',       'XHR then fetch then iframe probe, all failures logged before error state'],
+    ['[+]about.file.pending',     'about.txt is requested only after all four window animations complete'],
+    ['[+]about.file.probe',       'about.txt uses the same XHR then fetch then iframe probe chain as list.txt'],
+    ['[+]about.file.loaded',      'about.txt character count, line count and resolving probe recorded in the log'],
+    ['[+]about.file.missing',     'Missing about.txt uses the same white text, deep red / black pulsing plate and log'],
+    ['[+]about.window.logo',      'About viewport draws a centered Jtt logo in Chakra Petch 700 above the body text'],
+    ['[+]about.window.body',      'about.txt lines are word-wrapped and clipped to the About content area'],
+    ['[+]about.window.empty',     'Empty about.txt still shows the Jtt logo, body area stays blank'],
+    ['[+]error.plate.stack',      'When both files are missing the two pulsing white texts stack vertically at screen center'],
+    ['[+]error.plate.shared',     'Both plates share ERROR_MS, cosine breathing, deep red #310610 and no per-phase logs']
+  ];
+  var S = 1, vw = 0, vh = 0, size = 0, spacing = 0;
+  var safeTop = 0, headH = 0, headExt = 0, navH = 0, navSize = 0, navAsc = 0, navDesc = 0, navGap = 0, navPad = 0, navShift = 0;
+  var chars = [], widths = [], totalW = 0, left = 0, top = 0, boxW = 0, boxH = 0, cy = 0;
+  var focusTarget = '';           // 当前焦点窗口：'' / 'Log' / 'Description'
+  var focusDirty = false;          // 焦点变化只标脏，交由 rAF 下一帧绘制
+  var WIN_KEYS = ['Log', 'Description', 'About', 'Index'];
+  var WIN_GAP = 1;                 // 窗口与四宫格相邻边界各留 1px 间隙
+  var navBoxes = {};              // 选项栏各窗口文字块（绘制时缓存，命中判定共用）
+  var logRaw = [], logBlocks = [], logLineH = 0, logGap = 2, logFontSize = 8, logColW = 0, logAsc = 0, logDesc = 0;
+  var logTotalH = 0, logScroll = 0, logTarget = 0, logViewH = 0;
+  var logBacklogIdx = 0, logCaughtUp = false, logBooted = false;
+  var logBuffer = [];           // 缓冲区：尚未完整显示的日志
+  var logAccelStep = 0;         // 整数加速度档位（无上限、无浮点漂移）
+  var logAccel = 0;             // 当前加速度 = logAccelStep × LOG_ACC_TICK
+  function syncAccel() { logAccel = logAccelStep * LOG_ACC_TICK; }
+  var logVel = 0, logStepLast = 0;   // 弹出速度（由加速度积分，无上限）与上一帧时间戳
+  var stageSeen = {};
+
+  /* ---------- list.txt 索引树 ---------- */
+  var treeRoots = [], treeNodes = [], treeLineH = 14, treeIndent = 14, treeBarW = 7;
+  var treeScroll = 0, treeView = null;    // treeView 由绘制填充，命中判定共用
+  var treeDrag = null;
+  var indexRequested = false, indexLoaded = false, indexError = false;
+  var aboutRequested = false, aboutLoaded = false, aboutError = false, aboutText = '';
+  var descText = '', descFrom = '', descAddr = '', descButton = null;
+  var selectedNode = null;         // 选中项；其自身与整条祖先链显示深红背景
+  var navigate = null;             // 可注入跳转函数，默认为 location.href
+  var ERROR_TEXT = 'Can\u2019t Find Index File';
+  var ABOUT_ERROR_TEXT = 'Can\u2019t Find About File';
+  var ERROR_MS = 450;                     // 平滑呼吸半周期，全周期 900ms（两种缺失共用）
+
+  function fontStr(px) { return WEIGHT + ' ' + px + 'px ' + FONT; }
+
+  /* ---------- 尺寸 / 高清适配 ---------- */
+  function layout() {
+    S = Math.min(window.devicePixelRatio || 1, 2); // 物理像素贴合，边缘更锐
+    vw = window.innerWidth || document.documentElement.clientWidth;
+    vh = window.innerHeight || document.documentElement.clientHeight;
+    cv.width = Math.round(vw * S);
+    cv.height = Math.round(vh * S);
+    cv.style.width = vw + 'px';
+    cv.style.height = vh + 'px';
+    ctx.setTransform(S, 0, 0, S, 0, 0);
+
+    // 探测刘海屏安全区（临时节点，读完即移除，不留多余元素）
+    var probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:env(safe-area-inset-top);visibility:hidden;';
+    document.body.appendChild(probe);
+    safeTop = probe.offsetHeight || 0;
+    document.body.removeChild(probe);
+
+    var vmin = Math.min(vw, vh);
+    size = Math.max(36, Math.min(vmin * 0.10, 130));
+    navSize = Math.max(13, Math.min(vmin * 0.024, 18));
+    headH = Math.max(safeTop, Math.max(8, Math.round(navSize * 0.58)));  // 顶部状态带扩大两倍，不小于安全区
+    headExt = 1;                                  // 梯形向下伸入选择条 1px（固定，不随安全区放大）
+    navGap = navSize * 1.8;          // 左对齐固定间距，不做等分
+    navPad = navSize;                // 左侧留白
+    ctx.font = fontStr(navSize);
+    navAsc = 0; navDesc = 0;
+    for (var n = 0; n < NAV_ITEMS.length; n++) {   // 取全部选项的最大上下边界
+      var m = ctx.measureText(NAV_ITEMS[n]);
+      var a = m.actualBoundingBoxAscent, d = m.actualBoundingBoxDescent;
+      if (typeof a === 'number' && typeof d === 'number' && isFinite(a) && isFinite(d)) {
+        if (a > navAsc) { navAsc = a; }
+        if (d > navDesc) { navDesc = d; }
+      }
+    }
+    if (navAsc + navDesc <= 0) {                   // 老引擎回退
+      navAsc = navSize * 0.88; navDesc = navSize * 0.12;
+    }
+    var padY = Math.max(3, Math.round(navSize * 0.35)); // 文字上下留一点余量
+    navShift = Math.max(1, Math.round(navSize * 0.07));  // 略上提，抵消视觉下沉感
+    navH = headH + Math.ceil(navAsc + navDesc) + padY * 2;
+    spacing = -size * 0.04;     // 负字距：三个字符再靠近一点
+
+    ctx.font = fontStr(size);
+    ctx.textBaseline = 'middle';
+    chars = TEXT.split('');
+    widths = [];
+    totalW = 0;
+    for (var i = 0; i < chars.length; i++) {
+      var w = ctx.measureText(chars[i]).width;
+      widths.push(w);
+      totalW += w + (i < chars.length - 1 ? spacing : 0);
+    }
+    left = (vw - totalW) / 2;
+    cy = vh / 2;
+    boxH = size * 1.2;
+    top = cy - boxH / 2;
+    boxW = totalW;
+    layoutLog();
+    if (!logBooted) {
+      logBooted = true;
+      appendLog('[+]system.boot', 'Document parsed, canvas stage resolved, IIFE entered');
+      appendLog('[+]canvas.dpr', 'DPR=' + S + ', backing store ' + cv.width + 'x' + cv.height + ', CSS ' + vw + 'x' + vh);
+      appendLog('[+]layout.metrics', 'vmin=' + Math.round(Math.min(vw, vh)) + ', size=' + Math.round(size) + ', navSize=' + Math.round(navSize) + ', safeTop=' + safeTop);
+      appendLog('[+]layout.glyph', 'navAsc=' + navAsc.toFixed(2) + ', navDesc=' + navDesc.toFixed(2) + ', navH=' + navH + ', headH=' + headH);
+      appendLog('[+]layout.logo', 'chars=' + chars.length + ', widths=[' + widths.map(function (w) { return w.toFixed(1); }).join(',') + '], spacing=' + spacing.toFixed(2));
+      appendLog('[=]font.chakra.load', 'JttTech 700 latin subset requested, fallback chain armed');
+    }
+  }
+
+  /* ---------- 日志排版：左右同字号、均自动换行 ---------- */
+  function logTagSegs(tagText) {
+    var segs = [], buf = '';
+    for (var i = 0; i < tagText.length; i++) {
+      buf += tagText.charAt(i);
+      if (tagText.charAt(i) === '.') { segs.push(buf); buf = ''; }
+    }
+    if (buf) { segs.push(buf); }
+    return segs;
+  }
+
+  function wrapLines(segs, avail, sep) {
+    ctx.font = fontStr(logFontSize);
+    var lines = [], cur = '';
+    for (var i = 0; i < segs.length; i++) {
+      var seg = segs[i] || '';
+      var pieces = [], chunk = '';
+      for (var j = 0; j < seg.length; j++) {
+        var c = seg.charAt(j);
+        if (ctx.measureText(chunk + c).width > avail && chunk) {
+          pieces.push(chunk); chunk = c;
+        } else { chunk += c; }
+      }
+      if (chunk) { pieces.push(chunk); }
+      for (var k = 0; k < pieces.length; k++) {
+        var p = pieces[k];
+        var cand = cur ? cur + sep + p : p;
+        if (cur && ctx.measureText(cand).width > avail) {
+          lines.push(cur); cur = p;
+        } else { cur = cand; }
+      }
+    }
+    if (cur) { lines.push(cur); }
+    return lines.length ? lines : [''];
+  }
+
+  function makeBlock(raw) {
+    var lAvail = Math.max(2, logColW - 2);
+    var rAvail = Math.max(2, logColW * 2 - 4);
+    var L = wrapLines(logTagSegs(raw.tag), lAvail, '');
+    var R = wrapLines(raw.text.split(/\s+/), rAvail, ' ');
+    var n = Math.max(L.length, R.length);
+    var block = { lines: [], h: n * logLineH + logGap };
+    for (var i = 0; i < n; i++) {
+      block.lines.push({ l: L[i] || '', r: R[i] || '' });
+    }
+    return block;
+  }
+
+  function rebuildLog() {
+    logBlocks = []; logTotalH = 0;
+    for (var i = 0; i < logRaw.length; i++) {
+      var block = makeBlock(logRaw[i]);
+      logBlocks.push(block);
+      logTotalH += block.h;
+    }
+    logTarget = Math.max(0, logTotalH - logViewH);
+    if (logScroll > logTotalH) { logScroll = logTotalH; }
+    // 字高变化后重算缓冲区里每条日志的绝对结束位置
+    var acc = 0, bi = 0;
+    for (var i = 0; i < logBlocks.length && bi < logBuffer.length; i++) {
+      acc += logBlocks[i].h;
+      while (bi < logBuffer.length && logBuffer[bi].idx === i) {
+        logBuffer[bi].endY = acc; bi++;
+      }
+    }
+  }
+
+  function appendLog(tagText, text) {
+    logRaw.push({ tag: tagText, text: text });
+    var block = makeBlock(logRaw[logRaw.length - 1]);
+    logBlocks.push(block);
+    logTotalH += block.h;
+    logTarget = Math.max(0, logTotalH - logViewH);   // 视口高度由绘制帧同步
+    logBuffer.push({ idx: logRaw.length - 1, endY: logTotalH });  // 加入缓冲区
+    // 加加速度已减半：每加入一条 +1 tick；清空大减造成的负档先归零再累加
+    if (logAccelStep < 0) { logAccelStep = 0; }
+    logAccelStep += 1;
+    syncAccel();
+  }
+
+  /* ---------- 超出屏幕的日志直接删除，不保留历史 ---------- */
+  function pruneInvisible() {
+    while (logBlocks.length && logScroll >= logBlocks[0].h + 0.5) {
+      var h = logBlocks[0].h;
+      logBlocks.shift();
+      logRaw.shift();
+      logTotalH -= h;
+      logScroll -= h;                       // 坐标系原点同步上移，画面不跳变
+      for (var i = 0; i < logBuffer.length; i++) {
+        logBuffer[i].endY -= h;
+        logBuffer[i].idx -= 1;
+      }
+      while (logBuffer.length && logBuffer[0].idx < 0) {
+        logBuffer.shift();
+        logAccelStep -= LOG_SUB_TICKS;
+        syncAccel();
+      }
+    }
+  }
+
+  /* ---------- 单个固定子步：积分、推进、完整显示判定、屏幕外删除 ---------- */
+  function advanceLog(dt) {
+    logTarget = Math.max(0, logTotalH - logViewH);
+    if (logAccelStep < 0) {                           // 大减产生的负档：只刹一个子步，不累积成死锁
+      logVel = Math.max(0, logVel + logAccel * dt);
+      logAccelStep = 0; syncAccel();
+    }
+    logVel = Math.max(0, logVel + logAccel * dt);     // 加速度积分；负档只作刹车，不允许倒滚
+    var remain = logTarget - logScroll;
+    if (remain > 0.5) {
+      var step = logVel * dt;
+      if (step > remain) { step = remain; }          // 末步收短，不越界
+      logScroll += step;
+    } else {
+      logScroll = logTarget;                          // 位置到位，速度是否保留由缓冲区决定
+    }
+    // 每当有日志被完整显示在日志区，减常规 2 ticks；若这一下清空缓冲区，减 6 倍共 12 ticks
+    while (logBuffer.length && logScroll >= logBuffer[0].endY - logViewH - 0.5) {
+      logBuffer.shift();
+      logAccelStep -= (logBuffer.length === 0)
+        ? LOG_SUB_TICKS * LOG_CLEAR_MULT
+        : LOG_SUB_TICKS;
+      syncAccel();
+    }
+    pruneInvisible();                               // 已经滚出屏幕的直接删除
+  }
+
+  /* ---------- 弹出动画：一帧拆成固定子步，避免帧间隔抖动被放大 ---------- */
+  function stepLogScroll(el) {
+    var dt = logStepLast ? Math.min(64, Math.max(0, el - logStepLast)) : 16;
+    logStepLast = el;
+    if (logViewH <= 0) { return; }                    // 视口定型前不推进
+    // 帧开始时已无待显示日志：所有日志完整显示，速度戛然而止（无逐帧减速）
+    // 放在帧级而非子步内，连续流中缓冲短暂清空也不会把速度清零再重新起步
+    if (logBuffer.length === 0) {
+      logScroll = logTarget; logVel = 0;
+      logAccelStep = 0; syncAccel();                 // 加减不等时收尾归零，避免负档残留累积
+      return;
+    }
+    var leftMs = dt;
+    while (leftMs > 0) {
+      var h = Math.min(LOG_SUBSTEP, leftMs);
+      leftMs -= h;
+      advanceLog(h);
+    }
+  }
+
+  function layoutLog() {
+    var iw = Math.max(1, windowRegion('Log').w - LOG_BW * 2);
+    logColW = iw / 3;
+    logFontSize = Math.max(6, Math.min(navSize * 0.62, 9));
+    ctx.font = fontStr(logFontSize);
+    var m = ctx.measureText('Ag');
+    logAsc = (typeof m.actualBoundingBoxAscent === 'number' && isFinite(m.actualBoundingBoxAscent)) ? m.actualBoundingBoxAscent : logFontSize * 0.8;
+    logDesc = (typeof m.actualBoundingBoxDescent === 'number' && isFinite(m.actualBoundingBoxDescent)) ? m.actualBoundingBoxDescent : logFontSize * 0.2;
+    logLineH = Math.max(10, Math.round(logFontSize * 1.55));
+    logGap = Math.max(1, Math.round(logFontSize * 0.35));
+    var wasBottom = (logTarget - logScroll) < 2;
+    rebuildLog();
+    if (wasBottom) { logScroll = logTarget; }
+  }
+
+  function pumpLog() {
+    // 无硬性间隔：条目产生多快就弹多快，一次排空全部待发条目
+    while (logBacklogIdx < LOG_BACKLOG.length) {
+      var e = LOG_BACKLOG[logBacklogIdx++];
+      appendLog(e[0], e[1]);
+    }
+    if (!logCaughtUp) {
+      logCaughtUp = true;
+      appendLog('[=]log.stream.caughtup', 'Backlog drained instantly, no throttle, acceleration model active');
+    }
+  }
+
+  function stage(tagText, key, text) {
+    if (stageSeen[key]) { return; }
+    stageSeen[key] = true;
+    appendLog(tagText, text);
+  }
+
+  /* ---------- list.txt：三级探测读取、缩进树解析、可展开树与描述写入 ---------- */
+  function clampN(v, a, b) { return v < a ? a : (v > b ? b : v); }
+
+  /* ---------- 通用三级探测：XHR → fetch → iframe，list.txt / about.txt 共用 ---------- */
+  function probeFile(name, tag, done, deliver, failed) {
+    var probe = 0;
+    function fail(why) {
+      if (done()) { return; }
+      appendLog('[*]' + tag + '.probe.fail', 'Probe ' + probe + ' failed for ' + name + ': ' + why);
+      probe++;
+      if (probe === 1) { tryFetch(); }
+      else if (probe === 2) { tryIframe(); }
+      else { failed('all three probes failed'); }
+    }
+    function ok(txt, how) { if (!done()) { deliver(txt, how); } }
+    function tryXHR() {
+      try {
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', name, true);
+        xhr.onreadystatechange = function () {
+          if (xhr.readyState !== 4) { return; }
+          var good = xhr.status === 200 || (xhr.status === 0 && xhr.responseText);
+          if (good) { ok(xhr.responseText, 'XHR status=' + xhr.status); }
+          else { fail('XHR status=' + xhr.status); }
+        };
+        xhr.onerror = function () { fail('XHR network error'); };
+        xhr.send();
+      } catch (e) { fail('XHR exception'); }
+    }
+    function tryFetch() {
+      if (typeof window.fetch !== 'function') { fail('fetch unavailable'); return; }
+      try {
+        window.fetch(name).then(function (r) {
+          if (!r.ok) { fail('fetch status=' + r.status); return; }
+          r.text().then(function (t) { ok(t, 'fetch'); },
+                        function () { fail('fetch text() rejected'); });
+        }, function () { fail('fetch rejected'); });
+      } catch (e) { fail('fetch exception'); }
+    }
+    function tryIframe() {
+      var f = null, finished = false;
+      function finish(readable) {
+        if (finished || done()) { return; }
+        finished = true;
+        if (f && f.parentNode) { f.parentNode.removeChild(f); }
+        fail(readable ? 'iframe text unreadable' : 'iframe not readable');
+      }
+      try {
+        f = document.createElement('iframe');
+        f.style.cssText = 'position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;left:-10px;top:-10px';
+        f.onload = function () {
+          try {
+            var t = f.contentDocument && f.contentDocument.body &&
+                    (f.contentDocument.body.textContent || f.contentDocument.body.innerText);
+            if (t && t.length) {
+              finished = true;
+              if (f.parentNode) { f.parentNode.removeChild(f); }
+              ok(t, 'iframe probe');
+            } else { finish(true); }
+          } catch (e) { finish(true); }
+        };
+        f.onerror = function () { finish(false); };
+        document.body.appendChild(f);
+        f.src = name;
+        setTimeout(function () { finish(true); }, 600);
+      } catch (e) { finish(true); }
+    }
+    tryXHR();
+  }
+
+  function requestIndex() {
+    if (indexRequested) { return; }
+    indexRequested = true;
+    appendLog('[+]index.file.request', 'Chain complete, requesting list.txt from current directory');
+    probeFile('list.txt', 'index',
+      function () { return indexLoaded || indexError; },
+      function (txt, how) {
+        parseIndex(txt);
+        indexLoaded = true;
+        appendLog('[+]index.file.loaded', 'list.txt resolved via ' + how + ', ' + treeNodes.length + ' nodes, ' + treeRoots.length + ' roots');
+        focusDirty = true;
+      },
+      function (why) { indexFail(why); });
+  }
+
+  function requestAbout() {
+    if (aboutRequested) { return; }
+    aboutRequested = true;
+    appendLog('[+]about.file.request', 'Chain complete, requesting about.txt from current directory');
+    probeFile('about.txt', 'about',
+      function () { return aboutLoaded || aboutError; },
+      function (txt, how) {
+        aboutText = String(txt).replace(/\r\n?/g, '\n');
+        aboutLoaded = true;
+        appendLog('[+]about.file.loaded', 'about.txt resolved via ' + how + ', ' +
+                  aboutText.length + ' chars, ' + aboutText.split('\n').length + ' lines');
+        focusDirty = true;
+      },
+      function (why) { aboutFail(why); });
+  }
+
+  function indexFail(why) {
+    if (indexLoaded || indexError) { return; }
+    indexError = true;
+    appendLog('[!]index.file.missing', 'Can\'t Find Index File; ' + why + '; centered pulsing plate enabled');
+    focusDirty = true;
+  }
+
+  function aboutFail(why) {
+    if (aboutLoaded || aboutError) { return; }
+    aboutError = true;
+    appendLog('[!]about.file.missing', 'Can\'t Find About File; ' + why + '; same pulsing plate, stacked when both missing');
+    focusDirty = true;
+  }
+
+  function parseIndex(txt) {
+    var lines = String(txt).replace(/\r\n?/g, '\n').split('\n');
+    treeRoots = []; treeNodes = [];
+    var stack = [];
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      if (!line.replace(/[ \t]/g, '')) { continue; }
+      var m = /^([ \t]*)(.*)$/.exec(line);
+      var ind = m[1].replace(/\t/g, '  ').length;
+      var parts = m[2].split(';');
+      var node = {
+        name: parts[0] || m[2],
+        desc: parts.length >= 3 ? parts.slice(1, parts.length - 1).join(';') : (parts.length === 2 ? parts[1] : ''),
+        addr: parts.length >= 3 ? parts[parts.length - 1] : '',
+        depth: 0, children: [], expanded: true, parent: null
+      };
+      while (stack.length && stack[stack.length - 1].indent >= ind) { stack.pop(); }
+      node.depth = stack.length;
+      var parent = stack.length ? stack[stack.length - 1].node : null;
+      node.parent = parent;
+      if (parent) { parent.children.push(node); } else { treeRoots.push(node); }
+      treeNodes.push(node);
+      stack.push({ indent: ind, node: node });
+      appendLog('[+]index.node', 'line=' + (i + 1) + ', depth=' + node.depth + ', indent=' + ind +
+                ', name=' + node.name + ', descLen=' + node.desc.length + ', addr=' + (node.addr || 'none'));
+    }
+    appendLog('[+]index.parse.done', 'Parsed ' + treeNodes.length + ' entries, root count=' + treeRoots.length +
+              ', indentation stack depth=' + stack.length);
+  }
+
+  function visibleRows() {
+    var out = [];
+    (function walk(list) {
+      for (var i = 0; i < list.length; i++) {
+        out.push(list[i]);
+        if (list[i].expanded && list[i].children.length) { walk(list[i].children); }
+      }
+    })(treeRoots);
+    return out;
+  }
+
+  function wrapLines(text, maxW) {
+    var words = String(text).split(/\s+/), lines = [], cur = '';
+    for (var i = 0; i < words.length; i++) {
+      var w = words[i];
+      if (!w) { continue; }
+      var t = cur ? cur + ' ' + w : w;
+      if (ctx.measureText(t).width <= maxW) { cur = t; continue; }
+      if (cur) { lines.push(cur); cur = ''; }
+      while (w.length && ctx.measureText(w).width > maxW) {
+        var k = 1;
+        while (k < w.length && ctx.measureText(w.slice(0, k + 1)).width <= maxW) { k++; }
+        lines.push(w.slice(0, k)); w = w.slice(k);
+      }
+      cur = w;
+    }
+    if (cur) { lines.push(cur); }
+    return lines;
+  }
+
+  function treeFont() {
+    var fpx = Math.max(7, Math.min(navSize * 0.66, 11));
+    ctx.font = fontStr(fpx);
+    var m = ctx.measureText('Ag');
+    var asc = (typeof m.actualBoundingBoxAscent === 'number' && isFinite(m.actualBoundingBoxAscent)) ? m.actualBoundingBoxAscent : fpx * 0.8;
+    var dsc = (typeof m.actualBoundingBoxDescent === 'number' && isFinite(m.actualBoundingBoxDescent)) ? m.actualBoundingBoxDescent : fpx * 0.2;
+    return { fpx: fpx, asc: asc, dsc: dsc };
+  }
+
+  /* ---------- 选中项与其父链高亮 ---------- */
+  function inLineage(n) {
+    var s = selectedNode;
+    while (s) { if (s === n) { return true; } s = s.parent; }
+    return false;
+  }
+
+  /* ---------- Index 窗口：缩进树 + 自绘滚动条 ---------- */
+  function drawIndexContent(rx, ry, cw, ch) {
+    var ix = rx + LOG_BW, iy = ry + LOG_BT, iw = cw - LOG_BW * 2, ih = ch - LOG_BT - LOG_BW;
+    if (iw <= 2 || ih <= 2) { return; }
+    var f = treeFont();
+    var rows = visibleRows();
+    treeLineH = Math.max(12, Math.round(f.fpx * 1.75));
+    var contentH = rows.length * treeLineH;
+    var maxScroll = Math.max(0, contentH - ih);
+    treeScroll = clampN(treeScroll, 0, maxScroll);
+    var hasBar = maxScroll > 0;
+    var textW = iw - (hasBar ? treeBarW + 2 : 0);
+    var thumbH = hasBar ? Math.max(14, ih * ih / contentH) : 0;
+    var thumbY = hasBar ? iy + (ih - thumbH) * (treeScroll / maxScroll) : iy;
+    treeView = { ix: ix, iy: iy, iw: iw, ih: ih, textW: textW, rows: rows,
+                 lineH: treeLineH, scroll: treeScroll, maxScroll: maxScroll,
+                 bar: hasBar, barX: ix + iw - treeBarW, thumbH: thumbH, thumbY: thumbY };
+    ctx.save();
+    ctx.beginPath(); ctx.rect(ix, iy, textW, ih); ctx.clip();
+    ctx.fillStyle = COLOR_TINT;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    for (var r = 0; r < rows.length; r++) {
+      var n = rows[r], ly = iy + r * treeLineH - treeScroll;
+      if (ly + treeLineH < iy || ly > iy + ih) { continue; }
+      if (inLineage(n)) {
+        ctx.fillStyle = HEAD_SIDE;              // 选中项及其父项目：深红底
+        ctx.fillRect(ix, ly, textW, treeLineH);
+        ctx.fillStyle = COLOR_TINT;
+      }
+      var mark = n.children.length ? (n.expanded ? '- ' : '+ ') : '';
+      ctx.fillText(mark + n.name, ix + 4 + n.depth * treeIndent,
+                   ly + (treeLineH + f.asc - f.dsc) / 2);
+    }
+    ctx.restore();
+    if (hasBar) {
+      ctx.fillStyle = LOG_BORDER;
+      ctx.fillRect(treeView.barX, iy, treeBarW, ih);
+      ctx.fillStyle = COLOR_TINT;
+      ctx.fillRect(treeView.barX + 1, thumbY, treeBarW - 2, thumbH);
+    }
+  }
+
+  /* ---------- About 窗口：顶部 Jtt logo + 下方 about.txt 正文 ---------- */
+  function drawAboutContent(rx, ry, cw, ch) {
+    var ix = rx + LOG_BW, iy = ry + LOG_BT;
+    var iw = cw - LOG_BW * 2, ih = ch - LOG_BT - LOG_BW;
+    if (iw <= 2 || ih <= 2) { return; }
+    ctx.save();
+    ctx.beginPath(); ctx.rect(ix, iy, iw, ih); ctx.clip();
+    var logoSize = Math.max(16, Math.min(navSize * 1.9, iw * 0.22));
+    ctx.font = fontStr(logoSize);
+    ctx.fillStyle = COLOR_TINT;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('Jtt', ix + iw / 2, iy + logoSize * 0.8);
+    var top = iy + logoSize * 1.75;
+    var f = treeFont();                       // 设置正文字体，wrapLines 依赖当前 ctx.font
+    var lh = Math.max(12, Math.round(f.fpx * 1.7));
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = COLOR_TINT;
+    var lines = [];
+    if (aboutText) {
+      var raw = aboutText.split('\n');
+      for (var i = 0; i < raw.length; i++) {
+        var seg = wrapLines(raw[i], iw - 6);
+        if (!seg.length) { lines.push(''); }
+        else { for (var j = 0; j < seg.length; j++) { lines.push(seg[j]); } }
+      }
+    }
+    var n = Math.min(lines.length, Math.max(0, Math.floor((iy + ih - top) / lh)));
+    for (var k = 0; k < n; k++) {
+      ctx.fillText(lines[k], ix + 3, top + (k + 0.5) * lh + (f.asc - f.dsc) / 2);
+    }
+    ctx.restore();
+  }
+
+  /* ---------- 解析拼接后的完整地址（三引擎通用，含老版回退） ---------- */
+  function resolvedDescAddr() {
+    var a = String(descAddr || '').replace(/^\s+|\s+$/g, '');
+    if (!a || a.toLowerCase() === 'null') { return ''; }   // 字段为 null 视为无地址
+    try {
+      if (typeof window.URL === 'function') {
+        return new window.URL(a, window.location.href).href;
+      }
+    } catch (e) {}
+    var loc = window.location;
+    if (a.charAt(0) === '/') { return loc.protocol + '//' + loc.host + a; }
+    if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(a) || a.slice(0, 2) === '//') { return a; }
+    var base = loc.href.split('#')[0].split('?')[0].replace(/[^/]*$/, '');
+    return base + a;
+  }
+
+  /* ---------- Description 窗口：描述 + 自动换行的完整地址 + 底部 Open 按钮 ---------- */
+  function drawDescContent(rx, ry, cw, ch) {
+    var addrFull = resolvedDescAddr();
+    descButton = null;
+    if (!descText && !addrFull) { return; }
+    var ix = rx + LOG_BW + 2, iy = ry + LOG_BT + 3;
+    var iw = cw - LOG_BW * 2 - 4, ih = ch - LOG_BT - LOG_BW - 6;
+    if (iw <= 2 || ih <= 2) { return; }
+    var f = treeFont();
+    var lh = Math.max(12, Math.round(f.fpx * 1.7));
+    var addrLh = Math.max(12, Math.round(f.fpx * 1.6));
+    // 完整地址按可用宽度折行，不截断、不省略
+    var addrLines = addrFull ? wrapLines(addrFull, iw) : [];
+    var addrH = addrLines.length * addrLh;
+    var btnH = addrFull ? Math.max(16, Math.round(navSize * 1.4)) : 0;
+    if (addrFull) {
+      descButton = { x: ix + 1, y: iy + ih - btnH - 2, w: iw - 2, h: btnH };
+    }
+    var textH = Math.max(0, ih - btnH - addrH - (addrFull ? 10 : 6));
+    var lines = descText ? wrapLines(descText, iw) : [];
+    ctx.save();
+    ctx.beginPath(); ctx.rect(ix, iy, iw, textH); ctx.clip();
+    ctx.fillStyle = COLOR_TINT;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    var n = Math.min(lines.length, Math.floor(textH / lh));
+    for (var i = 0; i < n; i++) {
+      ctx.fillText(lines[i], ix, iy + (i + 0.5) * lh + (f.asc - f.dsc) / 2);
+    }
+    ctx.restore();
+    // 按钮上方：完整绝对地址逐行显示；极端长时只 clip 到可视区，不省略字符
+    if (addrFull) {
+      var ay = descButton.y - addrH - 3;
+      var clipY = Math.max(iy, ay);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(ix, clipY, iw, Math.max(0, descButton.y - clipY - 2));
+      ctx.clip();
+      ctx.fillStyle = COLOR_TINT;
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      for (var q = 0; q < addrLines.length; q++) {
+        ctx.fillText(addrLines[q], ix, ay + q * addrLh + addrLh / 2);
+      }
+      ctx.restore();
+      // 底部矩形深红按钮
+      ctx.fillStyle = HEAD_SIDE;
+      ctx.fillRect(descButton.x, descButton.y, descButton.w, descButton.h);
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('Open', descButton.x + descButton.w / 2, descButton.y + descButton.h / 2);
+    }
+  }
+
+  /* ---------- 跳转：/ 开头即本站根相对，其余按原地址直接跳 ---------- */
+  function openDescAddr() {
+    var a = descAddr;
+    appendLog('[+]index.desc.open', 'Open button hit for "' + descFrom + '", address=' + (a || 'none'));
+    if (!resolvedDescAddr()) { return; }          // 地址字段为 null，按钮本就不存在
+    if (!a) { return; }
+    var local = a.charAt(0) === '/';
+    appendLog('[+]index.desc.navigate', local
+      ? 'Root-relative site path ' + a + ', resolved against this host'
+      : 'Direct navigation to ' + a);
+    appendLog('[+]index.desc.navigate.full', 'Full resolved target = ' + (resolvedDescAddr() || 'none'));
+    if (navigate) { navigate(a); }
+    else { window.location.href = a; }
+  }
+
+  /* ---------- 索引树交互：按下记拖拽，抬起才选中；背景可直接拖 ---------- */
+  function indexDown(x, y) {
+    var v = treeView;
+    if (!v) { return; }
+    if (v.bar && x >= v.barX - 2) {
+      if (y >= v.thumbY && y <= v.thumbY + v.thumbH) {
+        treeDrag = { y: y, x: x, scroll: treeScroll, kind: 'thumb', dragged: false };
+        appendLog('[*]index.scroll.drag.begin', 'Thumb grabbed at y=' + Math.round(y));
+      } else {
+        var span = Math.max(1, v.ih - v.thumbH);
+        treeScroll = clampN((y - v.iy - v.thumbH / 2) / span, 0, 1) * v.maxScroll;
+        appendLog('[*]index.scroll.page', 'Track page scroll to ' + Math.round(treeScroll) + 'px');
+      }
+      focusDirty = true; return;
+    }
+    if (x < v.ix || x > v.ix + v.textW || y < v.iy || y > v.iy + v.ih) { return; }
+    if (!v.bar) { indexSelect(x, y); return; }   // 内容不满屏，无需拖拽，直接选中
+    treeDrag = { y: y, x: x, scroll: treeScroll, kind: 'bg', dragged: false };
+  }
+
+  function indexSelect(x, y) {
+    var v = treeView;
+    if (!v) { return; }
+    var n = v.rows[Math.floor((y - v.iy + treeScroll) / v.lineH)];
+    if (!n) { return; }
+    if (n.children.length) {
+      n.expanded = !n.expanded;
+      appendLog('[+]index.tree.toggle', '"' + n.name + '" ' + (n.expanded ? 'expanded' : 'collapsed') +
+                ', ' + n.children.length + ' children');
+    }
+    selectedNode = n;
+    descText = n.desc || ''; descFrom = n.name; descAddr = n.addr || '';
+    var anc = 0, p = n.parent;
+    while (p) { anc++; p = p.parent; }
+    appendLog('[+]index.tree.select', '"' + n.name + '" selected, deep red highlight on item plus ' +
+              anc + ' ancestor(s), descChars=' + descText.length + ', address=' + (descAddr || 'none'));
+    appendLog('[+]index.desc.write', '"' + n.name + '" description written to Description viewport, chars=' +
+              descText.length + ', addr=' + (descAddr || 'none'));
+    var fullAddr = resolvedDescAddr();
+    if (fullAddr) {
+      appendLog('[+]index.desc.address.full',
+                'Resolved full address "' + fullAddr + '" wrapped above the Open button');
+    } else {
+      appendLog('[+]index.desc.address.null',
+                'Address field is null for "' + n.name + '", address lines and Open button hidden');
+    }
+    focusDirty = true;
+  }
+
+  function canvasPoint(e) {
+    var r = cv.getBoundingClientRect();
+    var pt = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]) || e;
+    return { x: (pt.clientX - r.left) * (vw / (r.width || vw)),
+             y: (pt.clientY - r.top) * (vh / (r.height || vh)) };
+  }
+  function onTreeMove(e) {
+    if (!treeDrag || !treeView) { return; }
+    var p = canvasPoint(e), v = treeView, dy = p.y - treeDrag.y;
+    if (!treeDrag.dragged && Math.abs(dy) > 3) {
+      treeDrag.dragged = true;
+      appendLog('[*]index.scroll.drag.begin', treeDrag.kind === 'bg'
+        ? 'Background direct pan started at y=' + Math.round(treeDrag.y) + ', no scrollbar grab needed'
+        : 'Thumb drag started');
+    }
+    if (treeDrag.kind === 'bg') {
+      treeScroll = clampN(treeDrag.scroll - dy, 0, v.maxScroll);   // 触屏式反向 1:1 拖背景
+    } else {
+      var span = Math.max(1, v.ih - v.thumbH);
+      treeScroll = clampN(treeDrag.scroll + dy / span * v.maxScroll, 0, v.maxScroll);
+    }
+    focusDirty = true;
+  }
+  function onTreeUp() {
+    if (!treeDrag) { return; }
+    var d = treeDrag;
+    treeDrag = null;
+    if (d.kind === 'bg' && !d.dragged) { indexSelect(d.x, d.y); return; }
+    appendLog('[*]index.scroll.drag.end', (d.kind === 'bg' ? 'Background' : 'Thumb') +
+              ' drag released at scroll=' + Math.round(treeScroll));
+  }
+  function onTreeWheel(e) {
+    if (!indexLoaded || !treeView || !treeView.bar) { return; }
+    var p = canvasPoint(e), v = treeView;
+    if (p.x < v.ix || p.x > v.ix + v.iw || p.y < v.iy || p.y > v.iy + v.ih) { return; }
+    var d = (typeof e.deltaY === 'number') ? e.deltaY :
+            (e.wheelDelta ? -e.wheelDelta / 3 : (e.detail ? e.detail * 8 : 0));
+    treeScroll = clampN(treeScroll + d, 0, v.maxScroll);
+    appendLog('[*]index.scroll.wheel', 'Wheel delta=' + Math.round(d) + ', scroll=' + Math.round(treeScroll));
+    focusDirty = true;
+    if (e.preventDefault) { e.preventDefault(); }
+  }
+
+  /* ---------- 缺失提示：平滑呼吸底板 + 白字；两个都缺时上下排开（不写闪烁日志） ---------- */
+  function drawErrorPlates() {
+    var msgs = [];
+    if (indexError) { msgs.push(ERROR_TEXT); }
+    if (aboutError) { msgs.push(ABOUT_ERROR_TEXT); }
+    if (!msgs.length) { return; }
+    var fpx = Math.max(28, Math.min(Math.min(vw, vh) * 0.056, 52));  // 字号加倍
+    ctx.font = fontStr(fpx);
+    var bh = fpx * 1.45, gap = fpx * 0.5;
+    var total = msgs.length * bh + (msgs.length - 1) * gap;
+    var y0 = (vh - total) / 2;                 // 整体在屏幕真中央
+    var period = ERROR_MS * 2;
+    var k = 0.5 - 0.5 * Math.cos((now() % period) / period * Math.PI * 2);
+    var col = 'rgb(' + Math.round(49 * k) + ',' + Math.round(6 * k) + ',' + Math.round(16 * k) + ')';
+    for (var i = 0; i < msgs.length; i++) {
+      var w = ctx.measureText(msgs[i]).width;
+      var bw = w + fpx * 0.8;
+      var bx = (vw - bw) / 2, by = y0 + i * (bh + gap);
+      ctx.fillStyle = col;
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(msgs[i], vw / 2, by + bh / 2);
+    }
+  }
+
+  /* ---------- 滚动日志：内容区裁切绘制 ---------- */
+  function drawLogContent(rx, ry, cw, ch) {
+    var ix = rx + LOG_BW, iy = ry + LOG_BT;
+    var iw = cw - LOG_BW * 2, ih = ch - LOG_BT - LOG_BW;
+    if (iw <= 2 || ih <= 2) { return; }
+    logViewH = ih;
+    logTarget = Math.max(0, logTotalH - logViewH);  // 视口定型后恒定，无新日志即静止
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(ix, iy, iw, ih);
+    ctx.clip();
+    ctx.font = fontStr(logFontSize);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    var y = iy - logScroll;
+    var mid = (logLineH + logAsc - logDesc) / 2;
+    for (var b = 0; b < logBlocks.length; b++) {
+      var block = logBlocks[b];
+      if (y + block.h >= iy && y <= iy + ih) {
+        for (var r = 0; r < block.lines.length; r++) {
+          var ly = y + r * logLineH;
+          if (ly + logLineH < iy || ly > iy + ih) { continue; }
+          var row = block.lines[r];
+          if (row.l) {
+            ctx.fillStyle = LOG_TAG;             // 来源与类型：深灰
+            ctx.fillText(row.l, ix + 1, ly + mid);
+          }
+          if (row.r) {
+            ctx.fillStyle = COLOR_TINT;         // 英文内容：浅灰，同字号
+            ctx.fillText(row.r, ix + logColW + 2, ly + mid);
+          }
         }
+      }
+      y += block.h;
+      if (y > iy + ih) { break; }
+    }
+    ctx.restore();
+  }
 
-        function draw() {
-            // 半透明黑色覆盖，产生拖尾渐隐效果
-            ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
-            ctx.fillRect(0, 0, width, height);
+  /* ---------- 缓动 ---------- */
+  function ease(t) {
+    if (t <= 0) { return 0; }
+    if (t >= 1) { return 1; }
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  }
 
-            ctx.fillStyle = '#0f0';
-            ctx.font = fontSize + 'px "Courier New", monospace';
+  /* ---------- 时间轴：Log→Description→About→Index，各自在前一个动画一半处启动 ---------- */
+  function prog(el, s) { return el <= s ? 0 : Math.min(1, (el - s) / LOG_DUR); }
+  function phases(el) {
+    var chain = LOG_DUR * CHAIN_DELAY;
+    var s0 = DUR, s1 = s0 + chain, s2 = s1 + chain, s3 = s2 + chain;
+    return {
+      t: Math.min(1, el / DUR),
+      logP: prog(el, s0),
+      descP: prog(el, s1),
+      aboutP: prog(el, s2),
+      indexP: prog(el, s3)
+    };
+  }
+  function finalPhases() { return phases(DUR + LOG_DUR * 10); }
+  function windowProgress(ph, key) {
+    if (key === 'Log') { return ph.logP; }
+    if (key === 'Description') { return ph.descP; }
+    if (key === 'About') { return ph.aboutP; }
+    return ph.indexP;
+  }
 
-            for (let i = 0; i < drops.length; i++) {
-                const char = chars[Math.floor(Math.random() * chars.length)];
-                const x = i * fontSize;
-                const y = drops[i] * fontSize;
+  /* ---------- 逐字符绘制（负字距不走 letterSpacing，三引擎一致） ---------- */
+  function drawLayer(color, alpha, ratio) {
+    if (alpha <= 0 || ratio <= 0) { return; }
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    if (ratio < 1) {
+      ctx.beginPath();
+      ctx.rect(left - 3, top - 3, (boxW + 6) * ratio, boxH + 6);
+      ctx.clip();                       // 左 → 右染色
+    }
+    ctx.fillStyle = color;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 0.5;               // 极细同色描边，收紧边缘
+    ctx.lineJoin = 'round';
+    ctx.font = fontStr(size);
+    ctx.textBaseline = 'middle';
+    var x = left;
+    for (var i = 0; i < chars.length; i++) {
+      ctx.strokeText(chars[i], x, cy);
+      ctx.fillText(chars[i], x, cy);
+      x += widths[i] + spacing;
+    }
+    ctx.restore();
+  }
 
-                // 偶尔变亮白色
-                if (Math.random() > 0.98) {
-                    ctx.fillStyle = '#afa';
-                } else {
-                    ctx.fillStyle = '#0f0';
-                }
-                ctx.fillText(char, x, y);
+  /* ---------- 顶部状态带：#310610 铺满，中间倒梯形，两侧文字单行 ---------- */
+  function measure(txt, px) {
+    ctx.font = fontStr(px);
+    return ctx.measureText(txt).width;
+  }
 
-                // 重置到顶部
-                if (y > height && Math.random() > 0.975) {
-                    drops[i] = 0;
-                }
-                drops[i]++;
-            }
-            requestAnimationFrame(draw);
+  // 逐字符绘制（轻微负字距，三引擎一致），字形边界精确居中于 (cx, cy)
+  function drawFitted(txt, cx, cy, px) {
+    var kern = -px * 0.02;
+    var cs = txt.split(''), w = 0, i;
+    ctx.font = fontStr(px);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    for (i = 0; i < cs.length; i++) { w += ctx.measureText(cs[i]).width + kern; }
+    w -= kern;
+    var m = ctx.measureText(txt);
+    var asc = m.actualBoundingBoxAscent, desc = m.actualBoundingBoxDescent;
+    if (typeof asc !== 'number' || typeof desc !== 'number' || !isFinite(asc) || !isFinite(desc)) {
+      asc = px * 0.88; desc = px * 0.12;                  // 老引擎回退
+    }
+    var y = cy + (asc - desc) / 2;
+    var x = cx - w / 2;
+    for (i = 0; i < cs.length; i++) {
+      ctx.fillText(cs[i], x, y);
+      x += ctx.measureText(cs[i]).width + kern;
+    }
+  }
+
+  function drawSideText(txt, x0, w) {
+    var maxW = w - 8;                       // 中线处梯形斜边之外的安全宽度
+    var px = headH * 0.90;                  // 始终单行，字号随状态带高度同步放大，宽度只作上限
+    while (px > 2 && measure(txt, px) > maxW) { px -= 0.5; }
+    drawFitted(txt, x0 + w / 2, headH / 2, px);
+  }
+
+  function drawHead(alpha) {
+    if (alpha <= 0 || headH <= 0) { return; }
+    var side = vw / 10;
+    var tilt = Math.tan(10 * Math.PI / 180);       // 斜边与竖直方向偏 10°
+    var inset = (headH + headExt) * tilt;          // 水平内收极小，斜边近乎竖直
+    var zone = side;                               // 斜边之外仍是左右各 1/10 区域
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    ctx.fillStyle = HEAD_SIDE;            // 铺满整个状态带，梯形之外全是 #310610
+    ctx.fillRect(0, 0, vw, headH);
+
+    ctx.fillStyle = HEAD_TRAP;            // 上宽下窄，斜边偏离竖直 10°，底端探入选择条 1px
+    ctx.beginPath();
+    ctx.moveTo(side, 0);
+    ctx.lineTo(vw - side, 0);
+    ctx.lineTo(vw - side - inset, headH + headExt);
+    ctx.lineTo(side + inset, headH + headExt);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = COLOR_TINT;
+    drawSideText(HEAD_LEFT, 0, zone);
+    drawSideText(HEAD_RIGHT, vw - zone, zone);
+    ctx.restore();
+  }
+
+  /* ---------- 顶部导航：四选项从左到右依次排列 ---------- */
+  function drawNav(alpha) {
+    if (alpha <= 0) { return; }
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = NAV_BG;
+    ctx.fillRect(0, headH, vw, navH - headH);   // 状态带下方，薄薄一条
+    ctx.fillStyle = COLOR_TINT;
+    ctx.font = fontStr(navSize);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    var x = navPad;
+    var baseY = headH + (navH - headH - navAsc - navDesc) / 2 + navAsc - navShift;
+    for (var i = 0; i < NAV_ITEMS.length; i++) {
+      var m = ctx.measureText(NAV_ITEMS[i]);
+      var tw = m.width;
+      if (WIN_KEYS.indexOf(NAV_ITEMS[i]) >= 0) {
+        var bl = (typeof m.actualBoundingBoxLeft === 'number' && isFinite(m.actualBoundingBoxLeft)) ? Math.max(0, m.actualBoundingBoxLeft) : 0;
+        var br = (typeof m.actualBoundingBoxRight === 'number' && isFinite(m.actualBoundingBoxRight)) ? m.actualBoundingBoxRight : tw;
+        var ba = (typeof m.actualBoundingBoxAscent === 'number' && isFinite(m.actualBoundingBoxAscent)) ? m.actualBoundingBoxAscent : navAsc;
+        var bd = (typeof m.actualBoundingBoxDescent === 'number' && isFinite(m.actualBoundingBoxDescent)) ? m.actualBoundingBoxDescent : navDesc;
+        navBoxes[NAV_ITEMS[i]] = { x: x - bl - 1, y: baseY - ba - 1, w: br + bl + 2, h: ba + bd + 2 };
+      }
+      if (focusTarget === NAV_ITEMS[i] && WIN_KEYS.indexOf(NAV_ITEMS[i]) >= 0) {
+        var nb = navBoxes[NAV_ITEMS[i]];
+        ctx.fillStyle = COLOR_TINT;              // 原前景色作文字块底色，墨迹外仅多 1px
+        ctx.fillRect(nb.x, nb.y, nb.w, nb.h);
+        ctx.fillStyle = '#ffffff';              // 焦点态前景改白
+        ctx.fillText(NAV_ITEMS[i], x, baseY);
+        ctx.fillStyle = COLOR_TINT;
+      } else {
+        ctx.fillText(NAV_ITEMS[i], x, baseY);
+      }
+      x += tw + navGap;
+    }
+    ctx.restore();
+  }
+
+
+  /* ---------- 窗口几何：Log 左侧 1/4；Description 右侧四宫格左上角 ---------- */
+  function windowRegion(key) {
+    var rightX = Math.round(vw / 4), rightW = vw - rightX;
+    var halfW = Math.round(rightW / 2), halfH = Math.round((vh - navH) / 2);
+    var colX = rightX + halfW;            // 全部整数边界，1px 缝不落半像素
+    if (key === 'Description') {          // 四宫格左上角：右、下各让 1px 间隙
+      return { x: rightX, y: navH, w: halfW - WIN_GAP, h: halfH - WIN_GAP };
+    }
+    if (key === 'About') {                // 四宫格左下角，紧贴 Description 下方
+      return { x: rightX, y: navH + halfH, w: halfW - WIN_GAP, h: (vh - navH) - halfH - WIN_GAP };
+    }
+    if (key === 'Index') {                // 剩余右上+右下两格合并为整块
+      return { x: colX, y: navH, w: vw - colX, h: vh - navH };
+    }
+    return { x: 0, y: navH, w: rightX - WIN_GAP, h: vh - navH };  // Log 左侧 1/4
+  }
+
+  function expandedRect(key, p) {
+    var r = windowRegion(key), k = ease(p);
+    var cw = r.w * k, ch = r.h * k;
+    return { x: r.x + (r.w - cw) / 2, y: r.y + (r.h - ch) / 2, w: cw, h: ch };
+  }
+
+  /* ---------- 通用窗口：从所处区域中心淡入并非线性放大 ---------- */
+  function drawWindow(key, p) {
+    if (p <= 0) { return; }
+    var r = expandedRect(key, p);
+    var rx = r.x, ry = r.y, cw = r.w, ch = r.h;
+    if (cw <= 0 || ch <= 0) { return; }
+    var a = ease(Math.min(1, p * 1.25));   // 淡入略快于放大
+
+    ctx.save();
+    ctx.globalAlpha = a;                   // 整体淡入与放大同步
+    ctx.fillStyle = LOG_BORDER;            // 边框色打底，厚度不被缩放拉伸
+    ctx.fillRect(rx, ry, cw, ch);
+    var iw = Math.max(0, cw - LOG_BW * 2);
+    var ih = Math.max(0, ch - LOG_BT - LOG_BW);
+    if (iw > 0 && ih > 0) {
+      ctx.fillStyle = LOG_BG;
+      ctx.fillRect(rx + LOG_BW, ry + LOG_BT, iw, ih);
+    }
+    ctx.fillStyle = LOG_BORDER;            // 顶部 17px 边框压实，放大初期也保持
+    ctx.fillRect(rx, ry, cw, Math.min(LOG_BT, ch));
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(rx, ry, cw, ch);
+    ctx.clip();                            // 窗口还小时自然把标题裁住
+    ctx.font = fontStr(navSize);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    var tx = rx + LOG_BW + navPad * 0.5;
+    if (focusTarget === key) {
+      var lp = Math.max(2, navSize * 0.28);
+      var lw = ctx.measureText(key).width;
+      ctx.fillStyle = HEAD_SIDE;          // 焦点态标题底：暗红 #310610
+      ctx.fillRect(tx - lp, ry + 2, lw + lp * 2, Math.max(0, Math.min(LOG_BT, ch) - 4));
+      ctx.fillStyle = COLOR_TINT;
+    } else {
+      ctx.fillStyle = COLOR_TINT;
+    }
+    // 字形边界精确居中于 17px 顶边框内
+    ctx.fillText(key, tx, ry + (LOG_BT + navAsc - navDesc) / 2);
+    ctx.restore();
+    if (key === 'Log') { drawLogContent(rx, ry, cw, ch); }
+    else if (key === 'Index' && indexLoaded) { drawIndexContent(rx, ry, cw, ch); }
+    else if (key === 'Description') { drawDescContent(rx, ry, cw, ch); }
+    else if (key === 'About') { drawAboutContent(rx, ry, cw, ch); }
+    ctx.restore();
+  }
+
+  /* ---------- 轻量 3x3 锐化卷积（仅处理 logo 包围盒，物理像素坐标） ---------- */
+  function sharpen() {
+    var sx = Math.max(0, Math.floor((left - 3) * S));
+    var sy = Math.max(0, Math.floor((top - 3) * S));
+    var ex = Math.min(cv.width, Math.ceil((left + boxW + 3) * S));
+    var ey = Math.min(cv.height, Math.ceil((top + boxH + 3) * S));
+    var sw = ex - sx, sh = ey - sy;
+    if (sw < 3 || sh < 3) { return; }
+
+    var img = ctx.getImageData(sx, sy, sw, sh);
+    var dst = img.data;
+    var src = new Uint8ClampedArray(dst);   // 读副本，避免串行污染
+    var a = SHARPEN, row = sw * 4;
+    for (var j = 1; j < sh - 1; j++) {
+      for (var i = 1; i < sw - 1; i++) {
+        var p = j * row + i * 4;
+        for (var c = 0; c < 3; c++) {
+          var v = src[p + c] * (1 + 4 * a)
+                - a * (src[p - 4 + c] + src[p + 4 + c] + src[p - row + c] + src[p + row + c]);
+          dst[p + c] = v < 0 ? 0 : (v > 255 ? 255 : v);
         }
+      }
+    }
+    ctx.putImageData(img, sx, sy);
+  }
 
-        window.addEventListener('resize', () => {
-            init();
-        });
+  /* ---------- 主循环：动画只播一轮，之后持续驱动日志滚动，无重播 ---------- */
+  var start = (window.performance && performance.now) ? performance.now() : new Date().getTime();
+  var running = false, finished = false;
+  function now() { return (window.performance && performance.now) ? performance.now() : new Date().getTime(); }
 
-        init();
-        draw();
-    </script>
+  function render(t, ph) {
+    // 0→22% 淡入｜30%→65% 左→右染色｜78%→100% 淡出（导航同步淡入）
+    var fade = t < 0.22 ? ease(t / 0.22)
+             : (t > 0.78 ? 1 - ease((t - 0.78) / 0.22) : 1);
+    var dye = t <= 0.30 ? 0 : (t >= 0.65 ? 1 : ease((t - 0.30) / 0.35));
+    var navAlpha = t <= 0.78 ? 0 : ease((t - 0.78) / 0.22);
+
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, vw, vh);
+
+    drawLayer(COLOR_BASE, fade, 1);
+    drawLayer(COLOR_TINT, fade, dye);
+    if (fade > 0) { sharpen(); }
+    drawNav(navAlpha);
+    drawHead(navAlpha);
+    for (var wi = 0; wi < WIN_KEYS.length; wi++) {
+      var wk = WIN_KEYS[wi];
+      drawWindow(wk, windowProgress(ph, wk));
+    }
+    if (indexError || aboutError) { drawErrorPlates(); }   // 缺失提示盖在正中央，两个都缺时上下排开
+  }
+
+  function frame() {
+    var el = now() - start;
+    if (el >= DUR + LOG_DUR * (1 + CHAIN_DELAY * 3) && !finished) {
+      finished = true;
+      requestIndex();                       // 四个窗口动画完毕后才读同目录文本
+      requestAbout();
+    }
+    var ph = phases(el), t = ph.t;
+
+    if (t > 0) { stage('[+]phase.fadein.begin', 'fadein', 'Fade-in entered at t=0.000, alpha ramping from 0'); }
+    if (t >= 0.22) { stage('[+]phase.fadein.done', 'fadeinDone', 'Fade-in complete at t=0.220, alpha=1, deep gray Jtt visible'); }
+    if (t >= 0.30) { stage('[+]phase.dye.begin', 'dye', 'Dye sweep entered at t=0.300, clip rect starts at left edge'); }
+    if (t >= 0.475) { stage('[+]phase.dye.half', 'dyeHalf', 'Dye at 50 percent, tint #9e9e9e covering left half of glyphs'); }
+    if (t >= 0.65) { stage('[+]phase.dye.done', 'dyeDone', 'Dye complete at t=0.650, full glyphs tinted shallow gray'); }
+    if (t >= 0.78) { stage('[+]phase.fadeout.begin', 'fadeout', 'Fade-out entered at t=0.780, nav alpha begins to rise'); }
+    if (t >= 1) {
+      stage('[+]phase.logo.done', 'logoDone', 'Logo retired, sharpen pass no longer invoked');
+      stage('[+]ui.nav.mount', 'navMount', 'Nav band #051518 mounted with 4 left-aligned items');
+      stage('[+]ui.head.mount', 'headMount', 'Status band mounted, trapezoid tilted 10deg, dip 1px');
+    }
+    if (ph.logP > 0) { stage('[+]ui.window.expand.begin', 'winBegin', 'Viewport expansion started from region center, p=' + ph.logP.toFixed(3)); }
+    if (ph.logP >= 0.5) { stage('[+]ui.window.expand.half', 'winHalf', 'Expansion at 50 percent, fade-in ahead of scale'); }
+    if (ph.logP >= 1) {
+      stage('[+]ui.window.expand.done', 'winDone', 'Viewport filled left quarter, 4px border, 17px title strip');
+      stage('[+]log.viewport.attach', 'logAttach', 'Log content attached, columns 1/3 and 2/3, shared font size');
+    }
+    if (ph.descP > 0) { stage('[+]ui.window.description.begin', 'descBegin', 'Description fade-in and expansion started, triggered at Log p=0.500'); }
+    if (ph.descP >= 1) {
+      stage('[+]ui.window.description.done', 'descDone', 'Description frame mounted at right-side grid cell (0,0), content pending');
+    }
+    if (ph.aboutP > 0) { stage('[+]ui.window.about.begin', 'aboutBegin', 'About fade-in and expansion started at Description p=0.500'); }
+    if (ph.aboutP >= 1) {
+      stage('[+]ui.window.about.done', 'aboutDone', 'About frame mounted at grid cell (0,1) below Description, content pending');
+    }
+    if (ph.indexP > 0) { stage('[+]ui.window.index.begin', 'indexBegin', 'Index fade-in and expansion started at About p=0.500'); }
+    if (ph.indexP >= 1) {
+      stage('[+]ui.window.index.done', 'indexDone', 'Index frame mounted over remaining right-side cells (1,0)+(1,1)');
+    }
+
+    pumpLog();
+    stepLogScroll(el);
+    // 定格且日志静止且无焦点变化时跳过重绘：不与点击争抢主线程，焦点切换无卡顿
+    var busy = !finished || logBuffer.length > 0 || logVel > 0 || indexError || aboutError;
+    if (busy || focusDirty) {
+      render(t, ph);
+      focusDirty = false;
+    }
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- 窗口焦点系统：点窗口或对应选项聚焦，点别处取消（不重播） ---------- */
+  var lastStart = 0, HIT_DEDUP = 60;  // 仅 fallback 的 touchstart/mousedown 与 click 双触发去重
+  function hitRect(x, y, r, pad) {
+    var p = pad || 0;
+    return r.w > 0 && r.h > 0 &&
+           x >= r.x - p && x <= r.x + r.w + p &&
+           y >= r.y - p && y <= r.y + r.h + p;
+  }
+  function hit(e) {
+    var stamp = new Date().getTime();
+    // Pointer 分支是单一入口，无任何时间门槛；只对 fallback 紧随的 click 去重
+    if (e.type === 'click') {
+      if (stamp - lastStart < HIT_DEDUP) { return; }
+    } else {
+      lastStart = stamp;
+    }
+    var r = cv.getBoundingClientRect();
+    var pt = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]) || e;
+    var x = (pt.clientX - r.left) * (vw / (r.width || vw));
+    var y = (pt.clientY - r.top) * (vh / (r.height || vh));
+    var ph = phases(now() - start);
+    // rAF 每帧都在更新 navBoxes 与窗口几何，判定直接用最新缓存，不再同步重绘整屏
+
+    var navVisible = ph.t > 0.78;
+    var hx = navGap * 0.9, hy = 3;
+    var target = '', region = 'outside';
+    for (var i = 0; i < WIN_KEYS.length; i++) {
+      var key = WIN_KEYS[i];
+      var prog = windowProgress(ph, key);
+      if (prog > 0 && hitRect(x, y, expandedRect(key, prog))) {
+        target = key; region = 'win.' + key; break;
+      }
+      var nb = navBoxes[key];
+      if (navVisible && nb &&
+          x >= nb.x - hx && x <= nb.x + nb.w + hx &&
+          y >= nb.y - hy && y <= nb.y + nb.h + hy) {
+        target = key; region = 'nav.' + key; break;
+      }
+    }
+    appendLog('[*]input.pointer.down',
+              'Pointer at x=' + Math.round(x) + ' y=' + Math.round(y) + ', region=' + region);
+    function act() {
+      if (descButton && hitRect(x, y, descButton) && e.type !== 'click') { openDescAddr(); return; }
+      if (indexLoaded && region === 'win.Index' && e.type !== 'click') { indexDown(x, y); }
+    }
+    if (focusTarget === target) { act(); return; }
+    var prev = focusTarget;
+    focusTarget = target;
+    if (target) {
+      appendLog('[+]event.focus.on',
+                target + ' viewport acquired focus from ' + (prev || 'idle') +
+                ', title block and nav ' + target + ' item updated');
+    } else {
+      appendLog('[+]event.focus.off', 'Focus released by outside click, viewport returns to idle');
+    }
+    focusDirty = true;                         // 下一帧由 rAF 绘制，避免事件里连续多次全屏重绘
+    act();
+  }
+  if (window.PointerEvent) {
+    cv.addEventListener('pointerdown', hit, false);   // 单一入口，无 click 二次触发
+    cv.addEventListener('pointermove', onTreeMove, false);
+    cv.addEventListener('pointerup', onTreeUp, false);
+    cv.addEventListener('pointercancel', onTreeUp, false);
+  } else {
+    cv.addEventListener('touchstart', hit, false);
+    cv.addEventListener('mousedown', hit, false);
+    cv.addEventListener('click', hit, false);
+    cv.addEventListener('mousemove', onTreeMove, false);
+    cv.addEventListener('touchmove', onTreeMove, false);
+    cv.addEventListener('mouseup', onTreeUp, false);
+    cv.addEventListener('touchend', onTreeUp, false);
+  }
+  cv.addEventListener('wheel', onTreeWheel, false);
+  cv.addEventListener('mousewheel', onTreeWheel, false);   // 老 WebKit
+  cv.addEventListener('DOMMouseScroll', onTreeWheel, false); // 老 Gecko
+
+  function relayout(quiet) {
+    layout();
+    if (!quiet) {
+      appendLog('[*]layout.reflow', 'Viewport now ' + vw + 'x' + vh + ', all log blocks rebuilt, bottom anchor kept');
+    }
+    if (finished) { render(1, finalPhases()); }
+  }
+  function onResize() { relayout(false); }
+  function onOrient() { relayout(false); }
+  window.addEventListener('resize', onResize, false);
+  window.addEventListener('orientationchange', onOrient, false);
+
+  layout();
+  // 字体异步就绪后重排字宽（rAF 每帧重绘，字体一就绪即自动生效）
+  if (document.fonts) {
+    if (document.fonts.load) {
+      document.fonts.load('700 100px JttTech').then(function () {
+        relayout(true);
+        appendLog('[=]font.chakra.ready', 'Chakra Petch 700 metrics resolved, glyph widths reflowed');
+        if (finished) { render(1, finalPhases()); }
+      }, function () { relayout(true); });
+    } else if (document.fonts.ready) {
+      document.fonts.ready.then(function () { relayout(true); });
+    }
+  }
+  running = true;
+  requestAnimationFrame(frame);
+})();
+</script>
 </body>
 </html>
