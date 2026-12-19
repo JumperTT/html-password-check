@@ -1,12 +1,12 @@
 JumperTT;JumperTT的小游戏和小网页;null
  Beat The Lucky Tree;打倒幸运树小游戏，非常好玩;/jtt/beat_the_lucky_tree
  TXYBX;挑衅叶毕希;/jtt/txybx
-YRHN;JumperTT给YRHN定制的小网页:null
+YRHN;JumperTT给YRHN定制的小网页;null
  RLX;任李轩喜欢小西瓜;/yrhn/rlx
-SYX;JumperTT给SYX定制的小网页:null
+SYX;JumperTT给SYX定制的小网页;null
  671;67!!!!!!!!!!!;/syx/671
  672;67!!!!!!!!!!!;/syx/672
-NFY;JumperTT给NFY定制的小网页:null
+NFY;JumperTT给NFY定制的小网页;null
  CBX;崔博鑫是......;/nfy/cbx
  CYM;崔一茗是拉;/nfy/cym
  LRZ;李睿姿是拉;/nfy/lrz
