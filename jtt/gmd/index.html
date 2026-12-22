@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>旋转组合图形</title>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #081c47; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<script>
+(() => {
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d');
+
+  // 纯深蓝背景，单色填充，无渐变、无纹理、无杂色
+  const BG = '#081c47';
+  const WHITE = '#ffffff';
+  const FAN_DEG = 30;          // 扇形张角 30°
+  const STEP_DEG = 30;         // 每次绘制（每帧）转动 30°
+  let fanAngle = 0;            // 扇形角度：顺时针
+  let triAngle = 0;            // 三角形角度：逆时针
+  let W = 0, H = 0, unit = 0;
+
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    unit = Math.min(W, H);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function metrics() {
+    const r = unit * 0.075 * 1.5;   // 扇形半径增大到原来的 1.5 倍
+    const gap = unit * 0.035;       // 三角形与扇形之间的固定间距
+    const base = unit * 0.045;      // 三角形底边
+    const leg = base * 2.5;         // 腰长 = 底边的 2.5 倍（≥ 2 倍）
+    return { r, gap, base, triH: Math.sqrt(leg * leg - (base / 2) * (base / 2)) };
+  }
+
+  // 白色 30° 扇形，圆心即局部原点，朝向正上方
+  function drawFan(m) {
+    const half = FAN_DEG * Math.PI / 360;
+    const up = -Math.PI / 2;
+    ctx.fillStyle = WHITE;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, m.r, up - half, up + half);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // 白色等腰三角形：底边水平、顶点朝外，位于扇形上方一定距离
+  function drawTriangle(m) {
+    const bottomY = -(m.r + m.gap);
+    ctx.fillStyle = WHITE;
+    ctx.beginPath();
+    ctx.moveTo(0, bottomY - m.triH);
+    ctx.lineTo(-m.base / 2, bottomY);
+    ctx.lineTo(m.base / 2, bottomY);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function render() {
+    ctx.fillStyle = BG;
+    ctx.fillRect(0, 0, W, H);
+
+    // 两者各自绕屏幕中心旋转，方向相反、互不捆绑
+    fanAngle += STEP_DEG * Math.PI / 180;   // 顺时针（canvas 正角度）
+    triAngle -= STEP_DEG * Math.PI / 180;   // 逆时针
+    const m = metrics();
+
+    // 扇形组：本体 + 关于屏幕中心点对称（转 180°）的副本，共用 fanAngle 一起顺时针转
+    ctx.save();
+    ctx.translate(W / 2, H / 2);   // 扇形圆心与屏幕中心重合
+    ctx.rotate(fanAngle);
+    drawFan(m);
+    ctx.rotate(Math.PI);
+    drawFan(m);
+    ctx.restore();
+
+    // 三角形组：本体 + 中心对称副本，共用 triAngle 一起逆时针转
+    ctx.save();
+    ctx.translate(W / 2, H / 2);
+    ctx.rotate(triAngle);
+    drawTriangle(m);
+    ctx.rotate(Math.PI);
+    drawTriangle(m);
+    ctx.restore();
+
+    requestAnimationFrame(render);
+  }
+  requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>
