@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>av10388</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: #080808;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: "SimSun", "Songti SC", "STSong", "Noto Serif CJK SC", serif;
+    color: #fff;
+  }
+
+  /* 播放器主体 */
+  .player {
+    position: relative;
+    width: min(960px, 100%);
+    background: #000;
+    overflow: hidden;
+  }
+  video {
+    display: block;
+    width: 100%;
+    max-height: 62vh;
+    background: #000;
+    object-fit: contain;
+    cursor: pointer;
+  }
+
+  /* 控制条：常驻独立一行，不叠在视频上，保证播放时始终可见 */
+  .controls {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    background: #111;
+    border-top: 1px solid #333;
+  }
+  .btn {
+    flex: 0 0 auto;
+    width: 38px; height: 34px;
+    border: 1px solid #666;
+    border-radius: 0;
+    background: #1a1a1a;
+    color: #fff;
+    font-size: 15px;
+    cursor: pointer;
+    line-height: 1;
+  }
+  .btn:hover { background: #333; }
+  .time {
+    flex: 0 0 auto;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    color: #ddd;
+    min-width: 44px;
+    text-align: center;
+  }
+  #progress {
+    flex: 1 1 auto;
+    width: 100%;
+    accent-color: #ff2020;
+    cursor: pointer;
+    height: 18px;
+  }
+
+  /* 42 秒高能警告：位于进度条下方，红 / 深红 45° 宽条纹滚动 + 白字闪烁 */
+  .high-energy {
+    display: none;
+    position: relative;
+    padding: 16px 10px;
+    text-align: center;
+    font-size: clamp(24px, 5.5vw, 56px);
+    font-weight: 900;
+    letter-spacing: .12em;
+    color: #fff;
+    background: #5c0000;
+    overflow: hidden;
+    pointer-events: none;
+    border-top: 1px solid #333;
+  }
+  .high-energy::before {
+    content: "";
+    position: absolute;
+    inset: -240px;
+    background: repeating-linear-gradient(45deg,
+      #d20000 0 80px,
+      #5c0000 80px 160px);
+    animation: stripes 1.4s linear infinite;
+    z-index: 0;
+  }
+  .high-energy span {
+    position: relative;
+    z-index: 1;
+    animation: blink .5s infinite;
+  }
+  /* 沿 45° 方向移动 160px，正好一个条纹周期，无缝循环 */
+  @keyframes stripes {
+    from { transform: translate(0, 0); }
+    to   { transform: translate(113.137px, -113.137px); }
+  }
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: .25; }
+  }
+
+  /* 加载失败提示 */
+  .tip {
+    display: none;
+    position: absolute;
+    inset: 0;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    text-align: center;
+    font-size: 16px;
+    color: #bbb;
+    background: #000;
+    z-index: 3;
+  }
+
+  /* 播放前警告遮罩 */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: #000;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 24px;
+  }
+  .warning-title {
+    margin: 0 0 34px;
+    color: #ff1414;
+    font-size: clamp(64px, 16vw, 140px);
+    font-weight: 900;
+    letter-spacing: .18em;
+    text-indent: .18em;
+  }
+  .warning-text {
+    max-width: 760px;
+    margin: 0;
+    color: #fff;
+    font-size: clamp(15px, 2.3vw, 19px);
+    line-height: 2.1;
+  }
+  .agree-btn {
+    margin-top: 46px;
+    padding: 14px 54px;
+    border: 1px solid #a00000;
+    border-radius: 0;
+    font-size: 18px;
+    font-weight: 700;
+    color: #fff;
+    background: #a00000;
+    cursor: pointer;
+    transition: background .2s;
+  }
+  .agree-btn:not(:disabled):hover { background: #c40000; }
+  .agree-btn:disabled {
+    border-color: #555;
+    background: #222;
+    color: #888;
+    cursor: not-allowed;
+  }
+</style>
+</head>
+<body>
+
+<div class="player" id="player">
+  <video id="video" src="video.mp4" preload="metadata" playsinline></video>
+
+  <div class="tip" id="tip">无法加载 video.mp4，请确认该视频文件与本网页放在同一目录下。</div>
+
+  <div class="controls">
+    <button class="btn" id="playBtn" title="播放 / 暂停">▶</button>
+    <span class="time" id="curTime">00:00</span>
+    <input type="range" id="progress" min="0" max="100" value="0" step="0.1" aria-label="播放进度">
+    <span class="time" id="totalTime">00:00</span>
+    <button class="btn" id="fullBtn" title="全屏">⛶</button>
+  </div>
+
+  <div class="high-energy" id="highEnergy"><span>5秒高能警告</span></div>
+</div>
+
+<div class="overlay" id="overlay">
+  <h1 class="warning-title">警告</h1>
+  <p class="warning-text">本视频包含精神污染内容，含有血腥恐怖画面，如果在观看过程中感到不适，请立即退出观看，观看此视频造成的任何后果本人概不承担，点击下方按钮代表同意此协议</p>
+  <button class="agree-btn" id="agreeBtn" disabled>播放（5s）</button>
+</div>
+
+<script>
+(function () {
+  const video      = document.getElementById('video');
+  const player     = document.getElementById('player');
+  const overlay    = document.getElementById('overlay');
+  const agreeBtn   = document.getElementById('agreeBtn');
+  const playBtn    = document.getElementById('playBtn');
+  const fullBtn    = document.getElementById('fullBtn');
+  const progress   = document.getElementById('progress');
+  const curTime    = document.getElementById('curTime');
+  const totalTime  = document.getElementById('totalTime');
+  const highEnergy = document.getElementById('highEnergy');
+  const tip        = document.getElementById('tip');
+
+  const fmt = (s) => {
+    s = (isFinite(s) && s > 0) ? s : 0;
+    const m  = Math.floor(s / 60);
+    const ss = Math.floor(s % 60);
+    return String(m).padStart(2, '0') + ':' + String(ss).padStart(2, '0');
+  };
+
+  /* ---------- 5 秒倒计时 ---------- */
+  let left = 5;
+  const countdown = setInterval(() => {
+    left--;
+    if (left <= 0) {
+      clearInterval(countdown);
+      agreeBtn.disabled = false;
+      agreeBtn.textContent = '播放';
+    } else {
+      agreeBtn.textContent = '播放（' + left + 's）';
+    }
+  }, 1000);
+
+  agreeBtn.addEventListener('click', () => {
+    overlay.style.display = 'none';
+    video.play().catch(() => {});
+  });
+
+  /* ---------- 播放 / 暂停 ---------- */
+  function togglePlay() {
+    if (overlay.style.display !== 'none') return;
+    if (video.paused) video.play().catch(() => {});
+    else video.pause();
+  }
+  playBtn.addEventListener('click', togglePlay);
+  video.addEventListener('click', togglePlay);
+  video.addEventListener('play',  () => { playBtn.textContent = '❚❚'; });
+  video.addEventListener('pause', () => { playBtn.textContent = '▶'; });
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' && overlay.style.display === 'none') {
+      e.preventDefault();
+      togglePlay();
+    }
+  });
+  fullBtn.addEventListener('click', () => {
+    if (!document.fullscreenElement) (player.requestFullscreen || function(){}).call(player);
+    else document.exitFullscreen();
+  });
+
+  /* ---------- 进度条拖拽 ---------- */
+  let dragging = false;
+  function syncDuration() {
+    if (isFinite(video.duration) && video.duration > 0) {
+      progress.max = video.duration;
+      totalTime.textContent = fmt(video.duration);
+    }
+  }
+  video.addEventListener('loadedmetadata', syncDuration);
+  video.addEventListener('durationchange', syncDuration);
+
+  video.addEventListener('timeupdate', () => {
+    if (!dragging) progress.value = video.currentTime;
+    curTime.textContent = fmt(video.currentTime);
+    checkHighEnergy();
+  });
+
+  progress.addEventListener('input', () => {
+    dragging = true;
+    const t = Number(progress.value);
+    if (isFinite(video.duration) && video.duration > 0) video.currentTime = t;
+    curTime.textContent = fmt(t);
+    checkHighEnergy();
+  });
+  progress.addEventListener('change', () => { dragging = false; });
+  progress.addEventListener('blur',   () => { dragging = false; });
+
+  /* ---------- 42 秒高能警告（显示 5 秒后消失） ---------- */
+  const WARN_AT = 5;
+  const WARN_SECONDS = 5;
+  let armed = true;
+  let hideTimer = null;
+
+  function showHighEnergy() {
+    clearTimeout(hideTimer);
+    highEnergy.style.display = 'block';
+    hideTimer = setTimeout(() => { highEnergy.style.display = 'none'; }, WARN_SECONDS * 1000);
+  }
+  function checkHighEnergy() {
+    const t = video.currentTime;
+    if (t < WARN_AT - 0.5) armed = true;          // 拖回 42 秒前可再次触发
+    if (armed && t >= WARN_AT && t < WARN_AT + WARN_SECONDS) {
+      armed = false;
+      showHighEnergy();
+    }
+  }
+  video.addEventListener('seeked', checkHighEnergy);
+  video.addEventListener('play',  checkHighEnergy);
+
+  /* ---------- 加载失败提示 ---------- */
+  video.addEventListener('error', () => { tip.style.display = 'flex'; });
+})();
+</script>
+</body>
+</html>
