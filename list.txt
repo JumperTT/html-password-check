@@ -5,6 +5,10 @@ JumperTT;JumperTT的小游戏和小网页;null
  videos;收藏的一些违禁视频;null
   mopemope;mopemope，精神污染，俗称小蓝花;/jtt/videos/mopemope
   av10388;av10388，精神污染，俗称武器A;/jtt/videos/av10388
+ other websites;我的其它网站:null
+  flava;破解电子教室软件;https://flava.woen.pics
+  clib;破解电子教室软件（停更）;https://clib.cc.cd
+  CLRA;机房抗联 Classroom Lab Rists Alliance 官网 ;https://clra.woen.pics
 YRHN;JumperTT给YRHN定制的小网页;null
  RLX;任李轩喜欢小西瓜;/yrhn/rlx
 SYX;JumperTT给SYX定制的小网页;null
