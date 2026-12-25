@@ -1,6 +1,7 @@
 JumperTT;JumperTT的小游戏和小网页;null
  Beat The Lucky Tree;打倒幸运树小游戏，非常好玩;/jtt/beat_the_lucky_tree
  Allergy Party;来自中原一群伙伴，结庐东南山;/jtt/gmd
+ Spicy and Crispy;又脆又辣;/jtt/nc
  TXYBX;挑衅叶毕希;/jtt/txybx
  videos;收藏的一些违禁视频;null
   mopemope;mopemope，精神污染，俗称小蓝花;/jtt/videos/mopemope

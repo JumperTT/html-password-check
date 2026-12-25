@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>红色背景旋转图形</title>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #e00000; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<script>
+(() => {
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d');
+
+  // 纯红背景，单色填充，无渐变、无纹理、无杂色
+  const BG = '#e00000';
+  const WHITE = '#ffffff';
+  const BLACK = '#000000';
+  const FAN_DEG = 90;          // 扇形张角 90°
+  const STEP_DEG = 90;         // 每次绘制循环（每帧）转动 90°
+  const L_ARM = 0.21;          // L 型单边长度，两边等长
+  const L_WIDTH = 0.12;        // L 型线宽，粗实
+  let angle = 0;
+  let lAngle = 45 * Math.PI / 180;   // L 型初始角度 45°
+  let W = 0, H = 0, unit = 0;
+
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    unit = Math.min(W, H);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // 白色 90° 大扇形，圆心即局部原点，朝向正上方
+  // withNotch 为真时，才在"顺时针方向"那条半径边（-45°）上挖黑色直角梯形缺口
+  function drawWhiteFan(r, withNotch) {
+    const half = FAN_DEG * Math.PI / 360;
+    const up = -Math.PI / 2;
+    ctx.fillStyle = WHITE;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, r, up - half, up + half);
+    ctx.closePath();
+    ctx.fill();
+
+    if (!withNotch) return;
+
+    // 缺口尺寸全部由 L 型的长度与宽度推导
+    const arm = unit * L_ARM;          // L 型长度
+    const w = unit * L_WIDTH;
+    const h = w / 2;                   // 高、以及上下底各自的增量 = L 型宽度的一半
+    const bottom = arm + h;            // 下底 = 原下底 + h
+    const top = arm;                   // 上底 = 原上底(arm-h) + h
+    const s = Math.SQRT1_2;
+    const d = { x: s, y: -s };         // 顺时针侧半径边方向（-45°，右上）
+    const n = { x: -s, y: -s };        // 指向扇形内部的法向（-135°）
+    // 下底在半径上、从圆心顶点起；上底平行内缩 h；斜腰在靠近顶点处形成 45°
+    ctx.fillStyle = BLACK;             // 黑色缺口
+    const cx = bottom * d.x + h * n.x, cy = bottom * d.y + h * n.y;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);                          // 下底近端：圆心顶点
+    ctx.lineTo(bottom * d.x, bottom * d.y);    // 下底远端（落在半径上，长 bottom）
+    ctx.lineTo(cx, cy);                        // 直角腰（高 h）
+    ctx.lineTo(cx - top * d.x, cy - top * d.y); // 上底，长 top
+    ctx.closePath();                           // 45° 斜腰收回圆心
+    ctx.fill();
+  }
+
+  // 黑色等边 L 型：一条边的自由端点落在原点（屏幕中心），两条边等长
+  // 中心处那条边不再是矩形平头，而是顶角 90° 的尖角（两条 ±45° 斜边收拢到原点）
+  function drawL() {
+    const arm = unit * L_ARM;
+    const w = unit * L_WIDTH;
+    const h = w / 2;
+    ctx.fillStyle = BLACK;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);                 // 90° 尖角顶点，正好在屏幕中心
+    ctx.lineTo(-h, h);                // 左斜边，与右斜边夹角 90°
+    ctx.lineTo(-h, arm + h);          // 竖直臂外边
+    ctx.lineTo(arm, arm + h);         // 水平臂上边
+    ctx.lineTo(arm, arm - h);         // 水平臂端面
+    ctx.lineTo(h, arm - h);           // 内拐角
+    ctx.lineTo(h, h);                 // 竖直臂内边
+    ctx.closePath();                  // 右斜边自动收拢回 (0,0)
+    ctx.fill();
+  }
+
+  function render() {
+    ctx.fillStyle = BG;
+    ctx.fillRect(0, 0, W, H);
+
+    // 白色大扇形组：每帧 +90°，顺时针
+    angle += STEP_DEG * Math.PI / 180;
+    const r = unit * 0.40;
+
+    // 判定 L 型当前和哪个扇形重合：两者都是 90° 张角，中心方向相同即区间完全重合
+    // L 型左右镜像后两条臂在局部 90° 与 180°，中间方向 135°；扇形本体中心为 -90°
+    const lCenter = lAngle + 3 * Math.PI / 4;
+    const c1 = angle - Math.PI / 2;     // 本体扇形中心方向
+    const c2 = c1 + Math.PI;            // 中心对称副本的扇形中心方向
+    const overlap = (c) => Math.abs(Math.atan2(Math.sin(c - lCenter), Math.cos(c - lCenter))) < 0.001;
+
+    ctx.save();
+    ctx.translate(W / 2, H / 2);        // 扇形圆心与屏幕中心重合
+    ctx.rotate(angle);
+    drawWhiteFan(r, overlap(c1));       // 只有与 L 型重合的那个才开缺口
+    ctx.rotate(Math.PI);                 // 关于屏幕中心点对称的副本，共用 angle 一起转
+    drawWhiteFan(r, overlap(c2));
+    ctx.restore();
+
+    // 黑色 L 型：绕同一屏幕中心，初始 45°，每帧 -90°（逆时针，与扇形反向）
+    ctx.save();
+    ctx.translate(W / 2, H / 2);
+    ctx.rotate(lAngle);
+    ctx.scale(-1, 1);            // L 型左右翻转（水平镜像），旋转方向不变
+    drawL();
+    ctx.restore();
+    lAngle -= STEP_DEG * Math.PI / 180;
+
+    requestAnimationFrame(render);
+  }
+  requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>
